@@ -32,6 +32,7 @@
 /* Begin PBXFrameworksBuildPhase section */
 		E51DF9026500F1AFE9471EB5 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
 			files = (
 				DAB6C4EBAAA2B41EBF915E46 /* FirebaseAnalytics in Frameworks */,
 				B5BD6D11D51D64C53F311874 /* FirebaseAnalyticsCore in Frameworks */,
@@ -42,6 +43,7 @@
 				9BDE7E52A84C91636E0B949C /* FirebaseFirestore in Frameworks */,
 				26217A2643C43FFE1B81AFA7 /* FirebaseMessaging in Frameworks */,
 			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
 
@@ -74,6 +76,8 @@
 				78FD57158146166A04A5B341 /* Resources */,
 			);
 			buildRules = (
+			);
+			dependencies = (
 			);
 			fileSystemSynchronizedGroups = (
 				19158BDD25F629C998B9B79C /* ActiveHub */,
@@ -128,21 +132,25 @@
 /* Begin PBXResourcesBuildPhase section */
 		78FD57158146166A04A5B341 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
 			files = (
 			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		5EF0124DC15773C0162C9C5C /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
 			files = (
 			);
+			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		10B7F22F6ADFFA826C7BD39E /* Release configuration for PBXNativeTarget "ActiveHub" */ = {
+		10B7F22F6ADFFA826C7BD39E /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "Apple Development";
@@ -183,7 +191,7 @@
 			};
 			name = Release;
 		};
-		29E471D416C20FF1AE98C359 /* Debug configuration for PBXNativeTarget "ActiveHub" */ = {
+		29E471D416C20FF1AE98C359 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_IDENTITY = "Apple Development";
@@ -224,7 +232,7 @@
 			};
 			name = Debug;
 		};
-		E0213AEF300ED82D43871DF4 /* Release configuration for PBXProject "ActiveHub" */ = {
+		E0213AEF300ED82D43871DF4 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -286,7 +294,7 @@
 			};
 			name = Release;
 		};
-		E3CED37F27B03B736E09BBB3 /* Debug configuration for PBXProject "ActiveHub" */ = {
+		E3CED37F27B03B736E09BBB3 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -362,17 +370,19 @@
 		10BE4DA821BBE8F054B165F7 /* Build configuration list for PBXNativeTarget "ActiveHub" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				29E471D416C20FF1AE98C359 /* Debug configuration for PBXNativeTarget "ActiveHub" */,
-				10B7F22F6ADFFA826C7BD39E /* Release configuration for PBXNativeTarget "ActiveHub" */,
+				29E471D416C20FF1AE98C359 /* Debug */,
+				10B7F22F6ADFFA826C7BD39E /* Release */,
 			);
+			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 		C931ECEE10064D91C4CA9C3C /* Build configuration list for PBXProject "ActiveHub" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				E3CED37F27B03B736E09BBB3 /* Debug configuration for PBXProject "ActiveHub" */,
-				E0213AEF300ED82D43871DF4 /* Release configuration for PBXProject "ActiveHub" */,
+				E3CED37F27B03B736E09BBB3 /* Debug */,
+				E0213AEF300ED82D43871DF4 /* Release */,
 			);
+			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
@@ -432,5 +442,4 @@
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 5752A80DB98AFF088C18E90C /* Project object */;
-	validationLevel = 1;
 }
