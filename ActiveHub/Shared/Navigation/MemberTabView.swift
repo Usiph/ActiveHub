@@ -6,3 +6,46 @@
 //
 
 import Foundation
+import SwiftUI
+
+// Member tab bar
+struct MemberTabView: View {
+    var body: some View {
+        TabView {
+            Tab("Home", systemImage: "house") {
+                NavigationStack {
+                    // replace with DashboardView()
+                    PlaceholderScreen(title: "Dashboard", owner: "Feature 2 ",
+                                      systemImage: "square.grid.2x2")
+                }
+            }
+
+            Tab("Log", systemImage: "plus.circle") {
+                NavigationStack {
+                    // Feature 2: replace with LogHubView()
+                    PlaceholderScreen(title: "Log Hub", owner: "Feature 2",
+                                      systemImage: "list.bullet.clipboard")
+                }
+            }
+
+            Tab("Community", systemImage: "person.2") {
+                NavigationStack {
+                    CommunityContainerView()
+                }
+            }
+
+            Tab("Profile", systemImage: "person.crop.circle") {
+                NavigationStack {
+                    // replace with ProfileView()
+                    PlaceholderScreen(title: "Profile", owner: "Ahmed",
+                                      systemImage: "person.crop.circle")
+                }
+            }
+        }
+        .tint(Theme.accent)
+    }
+}
+
+#Preview {
+    MemberTabView()
+}
