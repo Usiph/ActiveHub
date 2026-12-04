@@ -19,8 +19,9 @@ struct YourApp: App {
 
   var body: some Scene {
     WindowGroup {
-      // no NavigationView here, each tab has its own NavigationStack
-      ContentView()
+      NavigationView {
+        ContentView()
+      }
     }
   }
 }

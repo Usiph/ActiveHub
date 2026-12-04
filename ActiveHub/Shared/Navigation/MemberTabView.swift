@@ -23,16 +23,8 @@ struct MemberTabView: View {
             Tab("Log", systemImage: "plus.circle") {
                 NavigationStack {
                     // Feature 2: replace with LogHubView()
-                    // temporary list so we can open the screens that are ready
-                    List {
-                        NavigationLink {
-                            WellnessGoalsView()   // Feature 6
-                        } label: {
-                            Label("Wellness Goals", systemImage: "drop.fill")
-                        }
-                    }
-                    .navigationTitle("Log Hub")
-                    .navigationBarTitleDisplayMode(.inline)
+                    PlaceholderScreen(title: "Log Hub", owner: "Feature 2",
+                                      systemImage: "list.bullet.clipboard")
                 }
             }
 

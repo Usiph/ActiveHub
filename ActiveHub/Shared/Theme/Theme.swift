@@ -22,25 +22,6 @@ enum Theme {
     static let largeTitleFont = Font.largeTitle.bold()
     static let titleFont = Font.title2.bold()
 
-    // Figma colours (Theme page in Figma)
-    // each one is a Color Set in Assets > Colors with a light and a dark version
-    static let brandPrimary  = Color("BrandPrimary")   // icons, outlines, links
-    static let brandAccent   = Color("BrandAccent")    // main buttons
-    static let brandOnTint   = Color("BrandOnTint")    // orange text on the light orange bg
-    static let brandTint     = Color("BrandTint")      // chips, soft backgrounds
-    static let brandTintSoft = Color("BrandTintSoft")
-    static let bgScreen      = Color("BgScreen")
-    static let bgCard        = Color("BgCard")
-    static let textPrimary   = Color("TextPrimary")
-    static let textSecondary = Color("TextSecondary")
-    static let textInverse   = Color("TextInverse")    // text on orange
-    static let border        = Color("BorderDefault")
-    static let successText   = Color("StateSuccessText")
-    static let successBg     = Color("StateSuccessBg")
-    static let dangerText    = Color("StateDangerText")
-    static let dangerBg      = Color("StateDangerBg")
-    static let info          = Color("StateInfo")
-
     // Sizes
     static let cornerRadius: CGFloat = 12
     static let screenPadding: CGFloat = 16
