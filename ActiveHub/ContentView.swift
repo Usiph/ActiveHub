@@ -3,8 +3,9 @@ import Playgrounds
 
 struct ContentView: View {
     var body: some View {
-        Text("Hello, world!")
-            .padding()
+        // for now the app opens the member tabs
+        // later this will check login and show the right tabs for the role
+        MemberTabView()
     }
 }
 
