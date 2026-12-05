@@ -1,0 +1,271 @@
+import Combine
+import SwiftUI
+
+/// "Plan a workout" form.
+struct PlanWorkoutView: View {
+    @StateObject private var viewModel: PlanWorkoutViewModel
+    @State private var showLibrary = false
+    @FocusState private var focusedField: Field?
+    @Environment(\.dismiss) private var dismiss
+
+    let onSave: (PlannedWorkout) -> Void
+
+    private enum Field { case name, duration }
+
+    init(preselectedDay: Weekday? = nil, onSave: @escaping (PlannedWorkout) -> Void) {
+        _viewModel = StateObject(wrappedValue: PlanWorkoutViewModel(preselectedDay: preselectedDay))
+        self.onSave = onSave
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                WSBackHeader(title: "Plan a workout")
+
+                nameField
+                dayAndTime
+                typeChips
+                durationField
+                remindMeRow
+                exercisesSection
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(WSTheme.screenBackground.ignoresSafeArea())
+        .safeAreaInset(edge: .bottom) { saveBar }
+        .toolbar(.hidden, for: .navigationBar)
+        .hidesTabBar()   // shared helper in Shared/Navigation
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { focusedField = nil }
+            }
+        }
+        .navigationDestination(isPresented: $showLibrary) {
+            ExerciseLibraryView(initialSelection: viewModel.selectedLibraryIDs) { selection in
+                viewModel.applyLibrarySelection(selection)
+            }
+        }
+    }
+
+    // MARK: Fields
+
+    private var nameField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            WSSectionLabel("Workout name")
+            TextField("e.g. Lower body", text: $viewModel.name)
+                .textInputAutocapitalization(.sentences)
+                .submitLabel(.done)
+                .focused($focusedField, equals: .name)
+                .wsCard(padding: 14)
+        }
+    }
+
+    private var dayAndTime: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                WSSectionLabel("DAY")
+                Menu {
+                    ForEach(Weekday.mondayFirst) { day in
+                        Button(day.name) { viewModel.weekday = day }
+                    }
+                } label: {
+                    dropdownLabel(viewModel.weekday?.name ?? "Select day",
+                                  isPlaceholder: viewModel.weekday == nil)
+                }
+            }
+
+            VStack(alignment: .leading, spacing: 8) {
+                WSSectionLabel("TIME")
+                Menu {
+                    ForEach(viewModel.hours, id: \.self) { hour in
+                        Button(viewModel.timeText(for: hour)) { viewModel.hour = hour }
+                    }
+                } label: {
+                    dropdownLabel(viewModel.hour.map { viewModel.timeText(for: $0) } ?? "Select time",                                  isPlaceholder: viewModel.hour == nil)
+                }
+            }
+        }
+    }
+
+    private func dropdownLabel(_ text: String, isPlaceholder: Bool) -> some View {
+        HStack {
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(isPlaceholder ? WSTheme.textSecondary : WSTheme.textPrimary)
+            Spacer()
+            Image(systemName: "chevron.down")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(WSTheme.textPrimary)
+        }
+        .wsCard(padding: 14)
+    }
+
+    private var typeChips: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            WSSectionLabel("TYPE")
+            HStack(spacing: 8) {
+                ForEach(WorkoutType.allCases) { type in
+                    WSFilterChip(title: type.rawValue, isSelected: viewModel.type == type) {
+                        viewModel.type = type
+                    }
+                }
+            }
+        }
+    }
+
+    private var durationField: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            WSSectionLabel("DURATION (MINUTES)")
+            HStack {
+                TextField("40", text: $viewModel.durationText)
+                    .keyboardType(.numberPad)
+                    .focused($focusedField, equals: .duration)
+                Text("min")
+                    .foregroundStyle(WSTheme.textSecondary)
+            }
+            .wsCard(padding: 14)
+        }
+    }
+
+    private var remindMeRow: some View {
+        Button {
+            viewModel.remindMe.toggle()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Remind me")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(WSTheme.textPrimary)
+                    Text("\(WorkoutReminderScheduler.leadMinutes) minutes before")
+                        .font(.caption)
+                        .foregroundStyle(WSTheme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: viewModel.remindMe ? "checkmark.square.fill" : "square")
+                    .font(.title2)
+                    .foregroundStyle(WSTheme.brandPrimary)
+            }
+            .wsCard(padding: 14)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(viewModel.remindMe ? .isSelected : [])
+    }
+
+    private var exercisesSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                focusedField = nil
+                showLibrary = true
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Exercises")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(WSTheme.textPrimary)
+                        Text(viewModel.exercises.isEmpty
+                             ? "Choose from the exercise library"
+                             : "\(viewModel.exercises.count) selected · tap to change")
+                            .font(.caption)
+                            .foregroundStyle(WSTheme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(WSTheme.brandPrimary)
+                }
+                .wsCard(padding: 14)
+            }
+            .buttonStyle(.plain)
+
+            ForEach($viewModel.exercises) { $exercise in
+                PlannedExerciseEditorRow(exercise: $exercise) {
+                    viewModel.removeExercise(exercise.id)
+                }
+            }
+        }
+    }
+
+    // MARK: Save
+
+    private var saveBar: some View {
+        VStack(spacing: 10) {
+            Text(viewModel.validationMessage ?? "All set. Save it to your week.")
+                .font(.footnote)
+                .foregroundStyle(WSTheme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            Button("Save to schedule") {
+                guard let workout = viewModel.makeWorkout() else { return }
+                onSave(workout)
+                dismiss()
+            }
+            .buttonStyle(WSPrimaryButtonStyle())
+            .disabled(!viewModel.canSave)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 10)
+        .padding(.bottom, 8)
+        .background(WSTheme.screenBackground)
+    }
+}
+
+/// Selected exercise in the form, with steppers for its sets/reps or distance/time.
+struct PlannedExerciseEditorRow: View {
+    @Binding var exercise: PlannedExercise
+    let onRemove: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(exercise.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(WSTheme.textPrimary)
+                    Text(exercise.summary)
+                        .font(.caption)
+                        .foregroundStyle(WSTheme.textSecondary)
+                }
+                Spacer()
+                Button(action: onRemove) {
+                    Image(systemName: "minus.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(WSTheme.danger)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Remove \(exercise.name)")
+            }
+
+            if exercise.sets != nil {
+                Stepper("Sets: \(exercise.sets ?? 1)",
+                        value: Binding(get: { exercise.sets ?? 1 }, set: { exercise.sets = $0 }),
+                        in: 1...10)
+                Stepper("Reps: \(exercise.reps ?? 1)",
+                        value: Binding(get: { exercise.reps ?? 1 }, set: { exercise.reps = $0 }),
+                        in: 1...50)
+            } else {
+                if let distance = exercise.distanceKm {
+                    Stepper("Distance: \(PlannedExercise.formatKm(distance)) km",
+                            value: Binding(get: { exercise.distanceKm ?? 1 }, set: { exercise.distanceKm = $0 }),
+                            in: 0.5...42,
+                            step: 0.5)
+                }
+                Stepper("Time: \(exercise.minutes ?? 10) min",
+                        value: Binding(get: { exercise.minutes ?? 10 }, set: { exercise.minutes = $0 }),
+                        in: 5...180,
+                        step: 5)
+            }
+        }
+        .font(.subheadline)
+        .foregroundStyle(WSTheme.textPrimary)
+        .wsCard(padding: 14)
+    }
+}
+
+#Preview {
+    NavigationStack {
+        PlanWorkoutView(preselectedDay: .monday) { _ in }
+    }
+}

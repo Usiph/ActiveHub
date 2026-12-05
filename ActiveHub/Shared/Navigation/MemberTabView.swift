@@ -42,6 +42,12 @@ struct MemberTabView: View {
                 }
             }
 
+            Tab("Plan", systemImage: "calendar") {
+                // Feature 3 (Saeed): Weekly Schedule and Logger.
+                // WeeklyScheduleView has its own NavigationStack, so it is not wrapped in one here.
+                WeeklyScheduleView()
+            }
+
             Tab("Profile", systemImage: "person.crop.circle") {
                 NavigationStack {
                     // replace with ProfileView()
