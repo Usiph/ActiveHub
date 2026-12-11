@@ -11,6 +11,9 @@ struct WellnessGoalsView: View {
     // compact = iPhone, regular = iPad (full screen)
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    // false while another screen is opened on top of this one
+    @State private var isOnScreen = false
+
     // no NavigationStack here, the tab that opens this screen already has one
     var body: some View {
         ScrollView {
@@ -51,6 +54,8 @@ struct WellnessGoalsView: View {
         .task {
             await viewModel.load()
         }
+        .onAppear { isOnScreen = true }
+        .onDisappear { isOnScreen = false }
         .alert("Something went wrong", isPresented: showError) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -61,7 +66,8 @@ struct WellnessGoalsView: View {
     // true while there is an error message to show
     private var showError: Binding<Bool> {
         Binding(
-            get: { viewModel.errorMessage != nil },
+            // only show it while this screen is the one on top
+            get: { viewModel.errorMessage != nil && isOnScreen },
             set: { if !$0 { viewModel.errorMessage = nil } }
         )
     }
@@ -288,106 +294,29 @@ struct WellnessGoalsView: View {
                     .foregroundStyle(Theme.textPrimary)
                 Spacer()
                 NavigationLink("See all") {
-                    Text("Recommended for you") // temporary, will change later
+                    RecommendationsView(wellness: viewModel)
                 }
                 .font(.subheadline.weight(.semibold))
                 .tint(Theme.brandPrimary)
             }
             .padding(.top, 6)
 
-            if viewModel.recommendations.isEmpty {
+            if viewModel.topRecommendations.isEmpty {
                 Text("No suggestions right now. Check again later!")
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
                     .cardStyle()
             } else {
                 LazyVGrid(columns: gridColumns, spacing: 12) {
-                    ForEach(viewModel.recommendations) { recommendation in
-                        recommendationCard(recommendation)
+                    ForEach(viewModel.topRecommendations) { recommendation in
+                        RecommendationCard(recommendation: recommendation) {
+                            withAnimation { viewModel.add(recommendation) }
+                        } onDismiss: {
+                            withAnimation { viewModel.dismiss(recommendation) }
+                        }
                     }
                 }
             }
-        }
-    }
-
-    private func recommendationCard(_ recommendation: Recommendation) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                Image(systemName: icon(for: recommendation.kind))
-                    .foregroundStyle(Theme.brandPrimary)
-                    .frame(width: iconSize, height: iconSize)
-                    .background(Theme.brandTint, in: .rect(cornerRadius: iconSize / 4))
-
-                Text(label(for: recommendation.kind))
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.top, 6)
-
-                Spacer()
-
-                // x button to hide the suggestion
-                Button {
-                    withAnimation { viewModel.dismiss(recommendation) }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(width: 44, height: 44) // big enough to tap
-                }
-                .accessibilityLabel("Dismiss suggestion")
-                .padding(.top, -10)
-                .padding(.trailing, -12)
-            }
-
-            Text(recommendation.title)
-                .font(.headline)
-                .foregroundStyle(Theme.textPrimary)
-
-            Text(recommendation.detail)
-                .font(.footnote)
-                .foregroundStyle(Theme.textSecondary)
-
-            Spacer(minLength: 0)
-
-            Button {
-                withAnimation { viewModel.add(recommendation) }
-            } label: {
-                Label(recommendation.isAdded ? "Added" : buttonTitle(for: recommendation.kind),
-                      systemImage: recommendation.isAdded ? "checkmark" : "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Theme.brandTint, in: .rect(cornerRadius: 12))
-                    .foregroundStyle(Theme.brandOnTint)
-            }
-            .buttonStyle(.plain)
-            .disabled(recommendation.isAdded)
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .cardStyle()
-    }
-
-    private func icon(for kind: Recommendation.Kind) -> String {
-        switch kind {
-        case .workout: return "dumbbell.fill"
-        case .meal:    return "fork.knife"
-        case .tip:     return "lightbulb.fill"
-        }
-    }
-
-    private func label(for kind: Recommendation.Kind) -> String {
-        switch kind {
-        case .workout: return "WORKOUT"
-        case .meal:    return "MEAL"
-        case .tip:     return "TIP"
-        }
-    }
-
-    private func buttonTitle(for kind: Recommendation.Kind) -> String {
-        switch kind {
-        case .workout: return "Add to plan"
-        case .meal:    return "Add to log"
-        case .tip:     return "+1 glass"
         }
     }
 

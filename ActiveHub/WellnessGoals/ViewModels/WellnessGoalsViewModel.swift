@@ -30,18 +30,39 @@ final class WellnessGoalsViewModel {
     // all weigh-ins, oldest first (sample values until Firestore loads)
     var weights: [WeightEntry] = WeightEntry.samples
 
-    // fake suggestions for now, later they will depend on the user's data
-    var recommendations: [Recommendation] = [
-        Recommendation(kind: .workout,
-                       title: "20 minute strength session",
-                       detail: "You did less than 150 minutes this week"),
-        Recommendation(kind: .meal,
-                       title: "Protein-rich lunch bowl",
-                       detail: "Fits the calories you have left today"),
-        Recommendation(kind: .tip,
-                       title: "Drink a glass of water",
-                       detail: "You are 1 L away from your water goal")
-    ]
+    // MARK: - Recommendations
+
+    // makes the suggestions from the data above
+    private let engine = RecommendationEngine()
+
+    // ids of the suggestions the user added or hid
+    private var addedIDs: Set<String> = []
+    private var hiddenIDs: Set<String> = []
+
+    // all of today's suggestions, they change when the data changes
+    var allRecommendations: [Recommendation] {
+        engine.suggestions(goals: goals, today: today, weights: weights)
+            .filter { !hiddenIDs.contains($0.id) }
+            .map { recommendation in
+                var copy = recommendation
+                copy.isAdded = addedIDs.contains(recommendation.id)
+                return copy
+            }
+    }
+
+    // the main screen only shows the first 3
+    var topRecommendations: [Recommendation] {
+        Array(allRecommendations.prefix(3))
+    }
+
+    var hasHiddenRecommendations: Bool {
+        !hiddenIDs.isEmpty
+    }
+
+    // change in the last 2 weeks, used in "Why these suggestions?"
+    var weightChange: Double? {
+        engine.weightChangeLastTwoWeeks(weights)
+    }
 
     // MARK: - Progress (from 0 to 1)
 
@@ -221,18 +242,21 @@ final class WellnessGoalsViewModel {
 
     // mark a suggestion as added
     func add(_ recommendation: Recommendation) {
-        if let index = recommendations.firstIndex(where: { $0.id == recommendation.id }) {
-            recommendations[index].isAdded = true
-        }
+        addedIDs.insert(recommendation.id)
         // the water tip also adds a glass
-        if recommendation.kind == .tip {
+        if recommendation.id == "water" {
             addGlass()
         }
     }
 
-    // remove a suggestion from the list
+    // hide a suggestion
     func dismiss(_ recommendation: Recommendation) {
-        recommendations.removeAll { $0.id == recommendation.id }
+        hiddenIDs.insert(recommendation.id)
+    }
+
+    // bring back the hidden suggestions
+    func showHiddenRecommendations() {
+        hiddenIDs.removeAll()
     }
 
     // MARK: - Helpers

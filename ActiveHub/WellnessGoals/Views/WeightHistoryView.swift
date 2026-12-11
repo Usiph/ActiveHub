@@ -10,6 +10,9 @@ struct WeightHistoryView: View {
     // compact = iPhone, regular = iPad
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    // false while another screen is opened on top of this one
+    @State private var isOnScreen = false
+
     // the chart gets taller when the text is bigger
     @ScaledMetric private var chartHeight = 220.0
 
@@ -72,6 +75,8 @@ struct WeightHistoryView: View {
         } message: {
             Text("This can't be undone.")
         }
+        .onAppear { isOnScreen = true }
+        .onDisappear { isOnScreen = false }
         .alert("Something went wrong", isPresented: showError) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -227,7 +232,8 @@ struct WeightHistoryView: View {
 
     private var showError: Binding<Bool> {
         Binding(
-            get: { wellness.errorMessage != nil },
+            // only show it while this screen is the one on top
+            get: { wellness.errorMessage != nil && isOnScreen },
             set: { if !$0 { wellness.errorMessage = nil } }
         )
     }
