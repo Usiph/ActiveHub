@@ -6,6 +6,8 @@ struct DailyWellness {
     var steps: Int
     var currentWeightKg: Double
     var startWeightKg: Double   // first weight, we need it for the weight bar
+    var mood: Mood? = nil       // from the daily check-in
+    var note: String = ""       // optional note from the daily check-in
 }
 
 // MARK: - Firestore
@@ -13,13 +15,16 @@ struct DailyWellness {
 extension DailyWellness {
     // the dictionary saved to Firestore (one document per day)
     var document: [String: Any] {
-        [
+        var data: [String: Any] = [
             "waterLitres": waterLitres,
             "sleepHours": sleepHours,
             "steps": steps,
             "currentWeightKg": currentWeightKg,
-            "startWeightKg": startWeightKg
+            "startWeightKg": startWeightKg,
+            "note": note
         ]
+        if let mood { data["mood"] = mood.rawValue }
+        return data
     }
 
     // build the day back from a Firestore document
@@ -31,7 +36,12 @@ extension DailyWellness {
               let start = document["startWeightKg"] as? Double else {
             return nil
         }
-        self.init(waterLitres: water, sleepHours: sleep, steps: steps,
-                  currentWeightKg: current, startWeightKg: start)
+        self.init(waterLitres: water,
+                  sleepHours: sleep,
+                  steps: steps,
+                  currentWeightKg: current,
+                  startWeightKg: start,
+                  mood: Mood(rawValue: document["mood"] as? String ?? ""),
+                  note: document["note"] as? String ?? "")
     }
 }
