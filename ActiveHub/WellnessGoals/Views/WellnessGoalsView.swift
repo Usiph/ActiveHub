@@ -202,8 +202,8 @@ struct WellnessGoalsView: View {
 
     private var actionButtons: some View {
         HStack(spacing: 12) {
-            Button {
-                // TODO: go to daily check-in
+            NavigationLink {
+                DailyCheckInView(wellness: viewModel)
             } label: {
                 Label("Daily check-in", systemImage: "checkmark.circle")
                     .font(.headline)
@@ -213,8 +213,8 @@ struct WellnessGoalsView: View {
                     .foregroundStyle(Theme.textInverse)
             }
 
-            Button {
-                // TODO: go to add weight
+            NavigationLink {
+                AddWeightEntryView(wellness: viewModel)
             } label: {
                 Label("Weigh in", systemImage: "plus")
                     .font(.headline)

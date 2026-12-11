@@ -79,6 +79,43 @@ final class WellnessGoalsViewModel {
         saveGoals()
     }
 
+    // save the form from the Daily Check-in screen
+    func saveCheckIn(_ day: DailyWellness) {
+        today = day
+        saveToday()
+    }
+
+    // clear today's check-in, the weight stays
+    func deleteCheckIn() {
+        today.waterLitres = 0
+        today.sleepHours = 0
+        today.steps = 0
+        today.mood = nil
+        today.note = ""
+        saveToday()
+    }
+
+    // true if a weigh-in already exists on that day (asks before replacing it)
+    func hasWeightEntry(on date: Date) async -> Bool {
+        guard service.isAvailable else { return false }
+        return (try? await service.hasWeight(on: date)) ?? false
+    }
+
+    // save a weigh-in, and update today's weight if it is for today
+    func addWeightEntry(_ entry: WeightEntry) async {
+        if Calendar.current.isDateInToday(entry.date) {
+            today.currentWeightKg = entry.weightKg
+            saveToday()
+        }
+
+        guard service.isAvailable else { return }
+        do {
+            try await service.saveWeight(entry)
+        } catch {
+            errorMessage = "Couldn't save your weight. Check your connection."
+        }
+    }
+
     // 1 glass = 250 ml
     func addGlass() {
         addWater(litres: 0.25)
@@ -124,6 +161,8 @@ final class WellnessGoalsViewModel {
                 try await service.saveToday(today)
             }
         } catch {
+            // shows the real reason in the Xcode console
+            print("Wellness load error:", error.localizedDescription)
             errorMessage = "Couldn't load your wellness data. Check your connection."
         }
     }

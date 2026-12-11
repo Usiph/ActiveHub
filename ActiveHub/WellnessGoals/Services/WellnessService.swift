@@ -6,10 +6,12 @@ import FirebaseFirestore
 // Firestore names for Feature 6
 // users/uid/wellness/goals            -> the user's goals
 // users/uid/wellnessDays/2026-12-11   -> one document per day
+// users/uid/weights/2026-12-11         -> one weigh-in per day
 enum WellnessCollections {
     static let wellness = "wellness"
     static let goalsDocument = "goals"
     static let days = "wellnessDays"
+    static let weights = "weights"
 }
 
 // talks to Firestore, so the view model doesn't need to know how the data is saved
@@ -33,6 +35,10 @@ final class WellnessService {
 
     private var daysRef: CollectionReference {
         userRef.collection(WellnessCollections.days)
+    }
+
+    private var weightsRef: CollectionReference {
+        userRef.collection(WellnessCollections.weights)
     }
 
     // MARK: - Goals
@@ -69,6 +75,17 @@ final class WellnessService {
         var data = day.document
         data["date"] = Timestamp(date: .now)   // used to find the latest day
         try await daysRef.document(dayID(for: .now)).setData(data)
+    }
+
+    // MARK: - Weights
+
+    // true if there is already a weigh-in on that day
+    func hasWeight(on date: Date) async throws -> Bool {
+        try await weightsRef.document(dayID(for: date)).getDocument().exists
+    }
+
+    func saveWeight(_ entry: WeightEntry) async throws {
+        try await weightsRef.document(dayID(for: entry.date)).setData(entry.document)
     }
 
     // MARK: - Helpers
