@@ -235,19 +235,24 @@ struct WellnessGoalsView: View {
 
     private var linksList: some View {
         VStack(spacing: 0) {
-            linkRow("Weight history", icon: "chart.line.uptrend.xyaxis")
+            linkRow("Weight history", icon: "chart.line.uptrend.xyaxis") {
+                WeightHistoryView(wellness: viewModel)
+            }
             Divider().padding(.leading, 52)
-            linkRow("Progress photos", icon: "photo.on.rectangle")
+            linkRow("Progress photos", icon: "photo.on.rectangle") {
+                Text("Progress photos") // temporary, will change later
+            }
             Divider().padding(.leading, 52)
-            linkRow("Goal reminders", icon: "bell")
+            linkRow("Goal reminders", icon: "bell") {
+                Text("Goal reminders") // temporary, will change later
+            }
         }
         .background(Theme.bgCard, in: .rect(cornerRadius: Theme.cornerRadius))
     }
 
-    private func linkRow(_ title: String, icon: String) -> some View {
-        NavigationLink {
-            Text(title) // temporary, will change later
-        } label: {
+    private func linkRow<Destination: View>(_ title: String, icon: String,
+                                            @ViewBuilder destination: () -> Destination) -> some View {
+        NavigationLink(destination: destination()) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.subheadline)

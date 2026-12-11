@@ -13,8 +13,21 @@ final class AddWeightEntryViewModel {
     // shows "replace the entry?" when there is already one on that day
     var showReplaceDialog = false
 
+    // true when changing an old entry from Weight History
+    let isEditing: Bool
+
+    // a new entry starts with the current weight
     init(currentWeight: Double) {
         weightKg = currentWeight
+        isEditing = false
+    }
+
+    // editing an entry that is already saved
+    init(entry: WeightEntry) {
+        weightKg = entry.weightKg
+        date = entry.date
+        note = entry.note
+        isEditing = true
     }
 
     // MARK: - Validation

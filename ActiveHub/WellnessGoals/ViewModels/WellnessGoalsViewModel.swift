@@ -27,6 +27,9 @@ final class WellnessGoalsViewModel {
         startWeightKg: 80
     )
 
+    // all weigh-ins, oldest first (sample values until Firestore loads)
+    var weights: [WeightEntry] = WeightEntry.samples
+
     // fake suggestions for now, later they will depend on the user's data
     var recommendations: [Recommendation] = [
         Recommendation(kind: .workout,
@@ -97,12 +100,17 @@ final class WellnessGoalsViewModel {
 
     // true if a weigh-in already exists on that day (asks before replacing it)
     func hasWeightEntry(on date: Date) async -> Bool {
+        if weights.contains(where: { isSameDay($0.date, date) }) { return true }
         guard service.isAvailable else { return false }
         return (try? await service.hasWeight(on: date)) ?? false
     }
 
-    // save a weigh-in, and update today's weight if it is for today
+    // save a weigh-in (or replace the one on that day), and update today's weight if it is for today
     func addWeightEntry(_ entry: WeightEntry) async {
+        weights.removeAll { isSameDay($0.date, entry.date) }
+        weights.append(entry)
+        weights.sort { $0.date < $1.date }
+
         if Calendar.current.isDateInToday(entry.date) {
             today.currentWeightKg = entry.weightKg
             saveToday()
@@ -113,6 +121,28 @@ final class WellnessGoalsViewModel {
             try await service.saveWeight(entry)
         } catch {
             errorMessage = "Couldn't save your weight. Check your connection."
+        }
+    }
+
+    // load the weight history from Firestore
+    func loadWeights() async {
+        guard service.isAvailable else { return }
+        do {
+            weights = try await service.loadWeights()
+        } catch {
+            print("Weights load error:", error.localizedDescription)
+            errorMessage = "Couldn't load your weight history. Check your connection."
+        }
+    }
+
+    func deleteWeightEntry(_ entry: WeightEntry) async {
+        weights.removeAll { isSameDay($0.date, entry.date) }
+
+        guard service.isAvailable else { return }
+        do {
+            try await service.deleteWeight(on: entry.date)
+        } catch {
+            errorMessage = "Couldn't delete this entry. Check your connection."
         }
     }
 
@@ -206,6 +236,10 @@ final class WellnessGoalsViewModel {
     }
 
     // MARK: - Helpers
+
+    private func isSameDay(_ first: Date, _ second: Date) -> Bool {
+        Calendar.current.isDate(first, inSameDayAs: second)
+    }
 
     // divides value by total and keeps it between 0 and 1
     private func progress(_ value: Double, of total: Double) -> Double {

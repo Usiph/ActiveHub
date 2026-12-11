@@ -17,9 +17,10 @@ enum WellnessCollections {
 // talks to Firestore, so the view model doesn't need to know how the data is saved
 final class WellnessService {
 
-    // false in Xcode previews, where Firebase is not set up
+    // false in Xcode previews, so they keep the sample data
     var isAvailable: Bool {
-        FirebaseApp.app() != nil
+        let isPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
+        return FirebaseApp.app() != nil && !isPreview
     }
 
     // the current user's document: users/uid
@@ -86,6 +87,16 @@ final class WellnessService {
 
     func saveWeight(_ entry: WeightEntry) async throws {
         try await weightsRef.document(dayID(for: entry.date)).setData(entry.document)
+    }
+
+    // all weigh-ins, oldest first (for the chart)
+    func loadWeights() async throws -> [WeightEntry] {
+        let snapshot = try await weightsRef.order(by: "date").getDocuments()
+        return snapshot.documents.compactMap { WeightEntry(document: $0.data()) }
+    }
+
+    func deleteWeight(on date: Date) async throws {
+        try await weightsRef.document(dayID(for: date)).delete()
     }
 
     // MARK: - Helpers

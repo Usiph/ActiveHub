@@ -7,10 +7,15 @@ struct AddWeightEntryView: View {
     @State private var viewModel: AddWeightEntryViewModel
     @Environment(\.dismiss) private var dismiss
 
-    init(wellness: WellnessGoalsViewModel) {
+    // entry is nil when adding a new weight, or the entry to change when editing
+    init(wellness: WellnessGoalsViewModel, entry: WeightEntry? = nil) {
         self.wellness = wellness
-        // start with the current weight
-        _viewModel = State(initialValue: AddWeightEntryViewModel(currentWeight: wellness.today.currentWeightKg))
+        if let entry {
+            _viewModel = State(initialValue: AddWeightEntryViewModel(entry: entry))
+        } else {
+            // start with the current weight
+            _viewModel = State(initialValue: AddWeightEntryViewModel(currentWeight: wellness.today.currentWeightKg))
+        }
     }
 
     var body: some View {
@@ -33,6 +38,8 @@ struct AddWeightEntryView: View {
                 // weights can't be in the future
                 DatePicker("Date", selection: $viewModel.date,
                            in: ...Date.now, displayedComponents: .date)
+                    // the day can't change when editing, only the weight and note
+                    .disabled(viewModel.isEditing)
             }
 
             Section("Note (optional)") {
@@ -55,7 +62,7 @@ struct AddWeightEntryView: View {
         }
         .scrollContentBackground(.hidden)
         .background(Theme.bgScreen)
-        .navigationTitle("Add Weight Entry")
+        .navigationTitle(viewModel.isEditing ? "Edit Weight Entry" : "Add Weight Entry")
         .navigationBarTitleDisplayMode(.inline)
         .tint(Theme.brandPrimary)
         // a second entry on the same day asks before replacing the first
@@ -74,7 +81,7 @@ struct AddWeightEntryView: View {
     private func save() async {
         guard viewModel.makeEntry() != nil else { return }
 
-        if await wellness.hasWeightEntry(on: viewModel.date) {
+        if !viewModel.isEditing, await wellness.hasWeightEntry(on: viewModel.date) {
             viewModel.showReplaceDialog = true
         } else {
             await saveEntry()
