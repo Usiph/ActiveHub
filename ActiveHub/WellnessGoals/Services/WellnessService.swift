@@ -1,0 +1,83 @@
+import Foundation
+import FirebaseCore
+import FirebaseAuth
+import FirebaseFirestore
+
+// Firestore names for Feature 6
+// users/uid/wellness/goals            -> the user's goals
+// users/uid/wellnessDays/2026-12-11   -> one document per day
+enum WellnessCollections {
+    static let wellness = "wellness"
+    static let goalsDocument = "goals"
+    static let days = "wellnessDays"
+}
+
+// talks to Firestore, so the view model doesn't need to know how the data is saved
+final class WellnessService {
+
+    // false in Xcode previews, where Firebase is not set up
+    var isAvailable: Bool {
+        FirebaseApp.app() != nil
+    }
+
+    // the current user's document: users/uid
+    private var userRef: DocumentReference {
+        // until the login (Feature 1) is ready we use a demo user
+        let uid = Auth.auth().currentUser?.uid ?? "demo-user"
+        return Firestore.firestore().collection(Collections.users).document(uid)
+    }
+
+    private var goalsRef: DocumentReference {
+        userRef.collection(WellnessCollections.wellness).document(WellnessCollections.goalsDocument)
+    }
+
+    private var daysRef: CollectionReference {
+        userRef.collection(WellnessCollections.days)
+    }
+
+    // MARK: - Goals
+
+    func loadGoals() async throws -> WellnessGoals? {
+        let snapshot = try await goalsRef.getDocument()
+        guard let data = snapshot.data() else { return nil }
+        return WellnessGoals(document: data)
+    }
+
+    func saveGoals(_ goals: WellnessGoals) async throws {
+        try await goalsRef.setData(goals.document)
+    }
+
+    // MARK: - Days
+
+    func loadToday() async throws -> DailyWellness? {
+        let snapshot = try await daysRef.document(dayID(for: .now)).getDocument()
+        guard let data = snapshot.data() else { return nil }
+        return DailyWellness(document: data)
+    }
+
+    // the last day that was saved, so a new day can keep the weight
+    func loadLatestDay() async throws -> DailyWellness? {
+        let snapshot = try await daysRef
+            .order(by: "date", descending: true)
+            .limit(to: 1)
+            .getDocuments()
+        guard let data = snapshot.documents.first?.data() else { return nil }
+        return DailyWellness(document: data)
+    }
+
+    func saveToday(_ day: DailyWellness) async throws {
+        var data = day.document
+        data["date"] = Timestamp(date: .now)   // used to find the latest day
+        try await daysRef.document(dayID(for: .now)).setData(data)
+    }
+
+    // MARK: - Helpers
+
+    // the document name for a day, like "2026-12-11"
+    private func dayID(for date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: date)
+    }
+}

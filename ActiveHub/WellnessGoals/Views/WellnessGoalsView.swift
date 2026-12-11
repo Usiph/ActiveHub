@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WellnessGoalsView: View {
     @State private var viewModel = WellnessGoalsViewModel()
+    @State private var showCustomWater = false
 
     // these get bigger when the user makes the text bigger
     @ScaledMetric private var ringSize = 130.0
@@ -37,12 +38,32 @@ struct WellnessGoalsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Set goals") {
-                    // TODO: go to Set Goals screen
+                NavigationLink("Set goals") {
+                    SetGoalsView(wellness: viewModel)
                 }
                 .tint(Theme.brandPrimary)
             }
         }
+        .sheet(isPresented: $showCustomWater) {
+            CustomWaterView(wellness: viewModel)
+        }
+        // load the saved data from Firestore when the screen opens
+        .task {
+            await viewModel.load()
+        }
+        .alert("Something went wrong", isPresented: showError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
+    }
+
+    // true while there is an error message to show
+    private var showError: Binding<Bool> {
+        Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { if !$0 { viewModel.errorMessage = nil } }
+        )
     }
 
     // MARK: - Layouts
@@ -91,7 +112,7 @@ struct WellnessGoalsView: View {
                 quickAddButton("+1 glass") { viewModel.addGlass() }
                 quickAddButton("+500 ml") { viewModel.addHalfLitre() }
                 quickAddButton("Custom") {
-                    // TODO: open custom water screen
+                    showCustomWater = true
                 }
             }
         }

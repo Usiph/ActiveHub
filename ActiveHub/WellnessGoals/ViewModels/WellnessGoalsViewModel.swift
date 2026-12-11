@@ -4,7 +4,13 @@ import Observation
 @Observable
 final class WellnessGoalsViewModel {
 
-    // MARK: - Data (fake data for now, Firebase later)
+    // talks to Firestore
+    private let service = WellnessService()
+
+    // shown in an alert when loading or saving fails
+    var errorMessage: String?
+
+    // MARK: - Data (sample values until Firestore loads)
 
     var goals = WellnessGoals(
         waterLitres: 2.5,
@@ -67,6 +73,12 @@ final class WellnessGoalsViewModel {
 
     // MARK: - Actions
 
+    // save new goals from the Set Goals screen
+    func updateGoals(_ newGoals: WellnessGoals) {
+        goals = newGoals
+        saveGoals()
+    }
+
     // 1 glass = 250 ml
     func addGlass() {
         addWater(litres: 0.25)
@@ -79,6 +91,63 @@ final class WellnessGoalsViewModel {
     // add water, max is 8 L
     func addWater(litres: Double) {
         today.waterLitres = min(today.waterLitres + litres, 8)
+        saveToday()
+    }
+
+    // MARK: - Firestore
+
+    // called when the screen opens
+    func load() async {
+        // in Xcode previews there is no Firebase, so keep the sample values
+        guard service.isAvailable else { return }
+
+        do {
+            if let savedGoals = try await service.loadGoals() {
+                goals = savedGoals
+            } else {
+                // first time: save the starting goals
+                try await service.saveGoals(goals)
+            }
+
+            if let savedToday = try await service.loadToday() {
+                today = savedToday
+            } else {
+                // a new day: water, sleep and steps start at 0, the weight stays
+                let lastDay = try await service.loadLatestDay()
+                today = DailyWellness(
+                    waterLitres: 0,
+                    sleepHours: 0,
+                    steps: 0,
+                    currentWeightKg: lastDay?.currentWeightKg ?? today.currentWeightKg,
+                    startWeightKg: lastDay?.startWeightKg ?? today.startWeightKg
+                )
+                try await service.saveToday(today)
+            }
+        } catch {
+            errorMessage = "Couldn't load your wellness data. Check your connection."
+        }
+    }
+
+    private func saveToday() {
+        guard service.isAvailable else { return }
+        Task {
+            do {
+                try await service.saveToday(today)
+            } catch {
+                errorMessage = "Couldn't save your water. Check your connection."
+            }
+        }
+    }
+
+    private func saveGoals() {
+        guard service.isAvailable else { return }
+        Task {
+            do {
+                try await service.saveGoals(goals)
+            } catch {
+                errorMessage = "Couldn't save your goals. Check your connection."
+            }
+        }
     }
 
     // mark a suggestion as added
