@@ -1,44 +1,18 @@
 
 import Foundation
 import Observation
+import FirebaseAuth
 
 @Observable
 final class CoachNotesViewModel {
 
-    // MARK: - Data (fake data for now, Firebase later)
+    private let service = CoachNotesService()
 
-    var notes: [CoachNote] = [
-        CoachNote(
-            coachID: "coach1",
-            memberID: "member1",
-            memberName: "Ahmed",
-            type: .tip,
-            message: "Try to increase your water intake throughout the day.",
-            isPublicTip: true,
-            isRead: false,
-            createdAt: Date()
-        ),
-        CoachNote(
-            coachID: "coach1",
-            memberID: "member2",
-            memberName: "Ali",
-            type: .note,
-            message: "Good progress with your workouts this week.",
-            isPublicTip: false,
-            isRead: true,
-            createdAt: Date()
-        ),
-        CoachNote(
-            coachID: "coach1",
-            memberID: "member3",
-            memberName: "Omar",
-            type: .warning,
-            message: "You have missed several scheduled workouts.",
-            isPublicTip: false,
-            isRead: false,
-            createdAt: Date()
-        )
-    ]
+    // MARK: - Data
+
+    var notes: [CoachNote] = []
+    var isLoading = false
+    var errorMessage: String?
 
     // MARK: - Clients
 
@@ -62,6 +36,19 @@ final class CoachNotesViewModel {
             .sorted { $0.createdAt > $1.createdAt }
     }
 
+    func loadNotes(for memberID: String) async {
+        isLoading = true
+        errorMessage = nil
+
+        do {
+            notes = try await service.getNotes(for: memberID)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+
+        isLoading = false
+    }
+
     // MARK: - Actions
 
     func addNote(memberID: String,
@@ -71,7 +58,7 @@ final class CoachNotesViewModel {
                  isPublicTip: Bool) {
 
         let note = CoachNote(
-            coachID: "coach1",
+            coachID: Auth.auth().currentUser?.uid ?? "demo-user",
             memberID: memberID,
             memberName: memberName,
             type: type,
@@ -81,23 +68,61 @@ final class CoachNotesViewModel {
             createdAt: Date()
         )
 
-        notes.append(note)
+        Task {
+            do {
+                try await service.addNote(note)
+                notes.append(note)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 
     func markAsRead(_ note: CoachNote) {
-        if let index = notes.firstIndex(where: { $0.id == note.id }) {
-            notes[index].isRead = true
+        guard let index = notes.firstIndex(where: { $0.id == note.id }) else {
+            return
+        }
+
+        var updatedNote = note
+        updatedNote.isRead = true
+        notes[index] = updatedNote
+
+        Task {
+            do {
+                try await service.updateNote(updatedNote)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
     func addReply(_ reply: String, to note: CoachNote) {
-        if let index = notes.firstIndex(where: { $0.id == note.id }) {
-            notes[index].replyMessage = reply
-            notes[index].repliedAt = Date()
+        guard let index = notes.firstIndex(where: { $0.id == note.id }) else {
+            return
+        }
+
+        var updatedNote = note
+        updatedNote.replyMessage = reply
+        updatedNote.repliedAt = Date()
+        notes[index] = updatedNote
+
+        Task {
+            do {
+                try await service.updateNote(updatedNote)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
         }
     }
 
     func delete(_ note: CoachNote) {
-        notes.removeAll { $0.id == note.id }
+        Task {
+            do {
+                try await service.deleteNote(note)
+                notes.removeAll { $0.id == note.id }
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
     }
 }
