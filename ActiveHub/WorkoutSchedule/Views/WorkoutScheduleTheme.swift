@@ -17,6 +17,7 @@ enum WSTheme {
     static let border = Theme.border
     static let danger = Theme.danger
     static let dangerText = Theme.dangerText
+    static let successText = Theme.successText
 
     static let cornerRadius = Theme.cornerRadius
 }

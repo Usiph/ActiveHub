@@ -1,4 +1,5 @@
 import Combine
+import Combine
 import SwiftUI
 
 /// "Your plan" screen. Put this in the Plan tab of the app's TabView.
@@ -17,6 +18,10 @@ struct WeeklyScheduleView: View {
                 VStack(alignment: .leading, spacing: 18) {
                     header
 
+                    if let message = viewModel.syncMessage {
+                        syncBanner(message)
+                    }
+
                     WeekStripView(dates: viewModel.weekDates,
                                   selectedDate: viewModel.selectedDate,
                                   calendar: viewModel.calendar) { date in
@@ -27,7 +32,11 @@ struct WeeklyScheduleView: View {
                         .font(.subheadline)
                         .foregroundStyle(WSTheme.textSecondary)
 
-                    if viewModel.selectedDayWorkouts.isEmpty {
+                    if viewModel.isLoading {
+                        ProgressView("Loading your plan…")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 24)
+                    } else if viewModel.selectedDayWorkouts.isEmpty {
                         restDayCard
                     } else {
                         ForEach(viewModel.selectedDayWorkouts) { workout in
@@ -62,6 +71,7 @@ struct WeeklyScheduleView: View {
                 Button("Close", role: .cancel) {}
             }
             .onAppear { viewModel.refreshToday() }
+            .task { await viewModel.load() }
         }
         .tint(WSTheme.brandPrimary)
     }
@@ -107,6 +117,26 @@ struct WeeklyScheduleView: View {
         }
     }
 
+    private func syncBanner(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "icloud.slash")
+                .foregroundStyle(WSTheme.dangerText)
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(WSTheme.textPrimary)
+            Spacer(minLength: 4)
+            Button {
+                viewModel.syncMessage = nil
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(WSTheme.textSecondary)
+            }
+            .accessibilityLabel("Dismiss message")
+        }
+        .wsCard(padding: 12)
+    }
+
     private var restDayCard: some View {
         VStack(spacing: 8) {
             Image(systemName: "leaf")
@@ -127,6 +157,18 @@ struct WeeklyScheduleView: View {
 
     @ViewBuilder
     private func actionButton(for workout: PlannedWorkout) -> some View {
+        if let session = viewModel.completedSession(for: workout, on: viewModel.selectedDate) {
+            Button("View completed session") {
+                path.append(.sessionDetail(sessionID: session.id))
+            }
+            .buttonStyle(WSSecondaryButtonStyle())
+        } else {
+            plannedActionButton(for: workout)
+        }
+    }
+
+    @ViewBuilder
+    private func plannedActionButton(for workout: PlannedWorkout) -> some View {
         switch viewModel.selectedDayStatus {
         case .past:
             Button("Workout ended") {}
@@ -134,7 +176,7 @@ struct WeeklyScheduleView: View {
                 .disabled(true)
         case .today:
             Button("Start workout") {
-                path.append(.workoutLogger(workout.id))
+                path.append(.workoutLogger(plannedWorkoutID: workout.id))
             }
             .buttonStyle(WSPrimaryButtonStyle())
         case .upcoming:
@@ -159,30 +201,51 @@ struct WeeklyScheduleView: View {
             PlannedWorkoutDetailView(
                 viewModel: viewModel,
                 workoutID: id,
-                onStart: { path.append(.workoutLogger(id)) },
-                onViewSession: { path.append(.completedSession(id)) }
+                onStart: { path.append(.workoutLogger(plannedWorkoutID: id)) },
+                onViewSession: { sessionID in path.append(.sessionDetail(sessionID: sessionID)) }
             )
 
-        case .workoutLogger(let id):
-            // Replace with the Workout Logger screen (second half of the feature).
-            WorkoutSchedulePlaceholderView(
-                title: viewModel.workout(withID: id)?.name ?? "Workout",
-                message: "The workout logger comes in the second half of this feature."
-            )
+        case .workoutLogger(let plannedID):
+            if let planned = viewModel.workout(withID: plannedID) {
+                WorkoutLoggerView(planned: planned) { session in
+                    viewModel.saveSession(session)
+                    // Swap the logger for the "Workout saved" screen.
+                    path.removeLast()
+                    path.append(.workoutSaved(sessionID: session.id))
+                }
+            } else {
+                WorkoutSchedulePlaceholderView(title: "Workout",
+                                               message: "This workout is no longer on your plan.")
+            }
 
-        case .completedSession(let id):
-            // Replace with the Session details screen (second half of the feature).
-            WorkoutSchedulePlaceholderView(
-                title: viewModel.workout(withID: id)?.name ?? "Session",
-                message: "Session details come with the workout logger."
+        case .workoutSaved(let sessionID):
+            WorkoutSavedView(
+                viewModel: viewModel,
+                sessionID: sessionID,
+                onBackToPlan: { path.removeAll() },
+                onViewHistory: { path = [.history] }
             )
 
         case .history:
-            // Replace with the Workout History screen (second half of the feature).
-            WorkoutSchedulePlaceholderView(
-                title: "History",
-                message: "Workout history comes in the second half of this feature."
-            )
+            WorkoutHistoryView(viewModel: viewModel) { sessionID in
+                path.append(.sessionDetail(sessionID: sessionID))
+            }
+
+        case .sessionDetail(let sessionID):
+            SessionDetailView(viewModel: viewModel, sessionID: sessionID) {
+                path.append(.editSession(sessionID: sessionID))
+            }
+
+        case .editSession(let sessionID):
+            if let session = viewModel.session(withID: sessionID) {
+                WorkoutLoggerView(editing: session) { edited in
+                    viewModel.saveSession(edited)
+                    path.removeLast()
+                }
+            } else {
+                WorkoutSchedulePlaceholderView(title: "Session",
+                                               message: "This session was deleted.")
+            }
         }
     }
 }

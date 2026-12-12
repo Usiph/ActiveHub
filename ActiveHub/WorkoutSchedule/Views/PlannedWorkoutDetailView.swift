@@ -1,4 +1,5 @@
 import Combine
+import Combine
 import SwiftUI
 
 /// Details of one planned workout ("Lower body", "Sunday, 18 Nov").
@@ -6,7 +7,7 @@ struct PlannedWorkoutDetailView: View {
     @ObservedObject var viewModel: WeeklyScheduleViewModel
     let workoutID: UUID
     let onStart: () -> Void
-    let onViewSession: () -> Void
+    let onViewSession: (UUID) -> Void
 
     @State private var confirmDelete = false
     @State private var showOnlyTodayAlert = false
@@ -15,7 +16,7 @@ struct PlannedWorkoutDetailView: View {
     init(viewModel: WeeklyScheduleViewModel,
          workoutID: UUID,
          onStart: @escaping () -> Void,
-         onViewSession: @escaping () -> Void) {
+         onViewSession: @escaping (UUID) -> Void) {
         self.viewModel = viewModel
         self.workoutID = workoutID
         self.onStart = onStart
@@ -40,12 +41,13 @@ struct PlannedWorkoutDetailView: View {
         }
         .background(WSTheme.screenBackground.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .hidesTabBar()   // shared helper in Shared/Navigation
+        .hidesTabBar()
     }
 
     private func content(for workout: PlannedWorkout) -> some View {
         let date = viewModel.date(for: workout)
         let status = viewModel.status(of: date)
+        let completed = viewModel.completedSession(for: workout, on: date)
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -112,16 +114,22 @@ struct PlannedWorkoutDetailView: View {
         }
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 12) {
-                switch status {
-                case .past:
-                    Button("View completed session", action: onViewSession)
+                if let completed {
+                    Button("View completed session") { onViewSession(completed.id) }
                         .buttonStyle(WSSecondaryButtonStyle())
-                case .today:
-                    Button("Start workout", action: onStart)
-                        .buttonStyle(WSPrimaryButtonStyle())
-                case .upcoming:
-                    Button("Start workout") { showOnlyTodayAlert = true }
-                        .buttonStyle(WSPrimaryButtonStyle())
+                } else {
+                    switch status {
+                    case .past:
+                        Button("Workout ended") {}
+                            .buttonStyle(WSPrimaryButtonStyle())
+                            .disabled(true)
+                    case .today:
+                        Button("Start workout", action: onStart)
+                            .buttonStyle(WSPrimaryButtonStyle())
+                    case .upcoming:
+                        Button("Start workout") { showOnlyTodayAlert = true }
+                            .buttonStyle(WSPrimaryButtonStyle())
+                    }
                 }
 
                 Button("Delete workout") { confirmDelete = true }
