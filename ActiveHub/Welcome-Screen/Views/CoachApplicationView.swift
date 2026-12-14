@@ -6,6 +6,7 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Coach application: coaches describe themselves and attach a certificate for the admin to approve.
 // All fields are required.
@@ -17,7 +18,11 @@ struct CoachApplicationView: View {
     @State private var yearsText = ""
     @State private var termsAccepted = false
 
+    @State private var certificateData: Data?
     @State private var certificateName = ""     // the attached file name
+    @State private var certificateMime = "application/pdf"
+    @State private var oldCertificateURL: String?    // kept when applying again without a new file
+    @State private var showFilePicker = false
 
     @State private var nameError: String?
     @State private var yearsError: String?
@@ -104,13 +109,23 @@ struct CoachApplicationView: View {
             .background(Theme.bgScreen)
             .navigationTitle("Coach application")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        auth.signOut()   // the account stays. Back returns to Welcome
+                    } label: {
+                        Label("Back", systemImage: "chevron.left")
+                    }
+                }
+            }
             .task { await loadPreviousApplication() }
+            .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.image, .pdf]) { result in
+                loadCertificate(result)
+            }
         }
     }
 
-    // The upload box.
-    // TEMPORARY: no file is uploaded yet. Tapping the box attaches a sample certificate name,
-    // so the coach flow can be tested. Replace the button action with a real file picker later.
+    // The upload box. Tapping it opens the Files picker (images and PDFs, up to 10 MB).
     private var certificateBox: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Certificate")
@@ -118,8 +133,7 @@ struct CoachApplicationView: View {
                 .foregroundStyle(Theme.textPrimary)
 
             Button {
-                certificateName = "Coaching-Certificate.pdf"
-                certificateError = nil
+                showFilePicker = true
             } label: {
                 VStack(spacing: 6) {
                     Image(systemName: certificateName.isEmpty ? "arrow.up.doc" : "checkmark.circle.fill")
@@ -151,6 +165,33 @@ struct CoachApplicationView: View {
 
     //  Actions
 
+    // Reads the chosen file into memory. It is uploaded when the application is submitted.
+    private func loadCertificate(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        // Files outside the app need permission to be read
+        let opened = url.startAccessingSecurityScopedResource()
+        defer { if opened { url.stopAccessingSecurityScopedResource() } }
+
+        guard let data = try? Data(contentsOf: url) else {
+            certificateError = "That file could not be opened"
+            return
+        }
+        guard data.count <= CloudinaryManager.maxFileSize else {
+            certificateError = "That file is bigger than 10 MB"
+            return
+        }
+
+        switch url.pathExtension.lowercased() {
+        case "pdf": certificateMime = "application/pdf"
+        case "png": certificateMime = "image/png"
+        default: certificateMime = "image/jpeg"
+        }
+        certificateData = data
+        certificateName = url.lastPathComponent
+        oldCertificateURL = nil
+        certificateError = nil
+    }
+
     // When a rejected coach applies again, fill in the old details
     private func loadPreviousApplication() async {
         guard let uid = auth.appUser?.id,
@@ -158,7 +199,11 @@ struct CoachApplicationView: View {
         if fullName.isEmpty { fullName = old["name"] as? String ?? "" }
         if yearsText.isEmpty, let years = old["yearsExperience"] as? Int { yearsText = String(years) }
         if let text = old["specialty"] as? String, let saved = Specialty(rawValue: text) { specialty = saved }
-        if certificateName.isEmpty { certificateName = old["certificate"] as? String ?? "" }
+        // The old file is only kept when it was really uploaded
+        if certificateName.isEmpty, let link = old["certificateURL"] as? String, !link.isEmpty {
+            certificateName = old["certificate"] as? String ?? "Certificate"
+            oldCertificateURL = link
+        }
     }
 
     private func submit() async {
@@ -166,7 +211,7 @@ struct CoachApplicationView: View {
         formError = nil
         nameError = Validators.fullName(fullName)
         yearsError = Validators.years(yearsText)
-        certificateError = certificateName.isEmpty ? "Attach your certificate" : nil
+        certificateError = (certificateData == nil && oldCertificateURL == nil) ? "Attach your certificate" : nil
         termsError = termsAccepted ? nil : "Tick the box to continue"
         guard nameError == nil, yearsError == nil, certificateError == nil, termsError == nil else { return }
 
@@ -174,14 +219,24 @@ struct CoachApplicationView: View {
         defer { isLoading = false }
 
         do {
+            // A new file is uploaded first. Applying again can keep the old one.
+            var certificateURL = oldCertificateURL ?? ""
+            if let data = certificateData {
+                certificateURL = try await CloudinaryManager.shared.upload(data: data, filename: certificateName,
+                                                                           mimeType: certificateMime)
+            }
+
             let cleanName = fullName.trimmingCharacters(in: .whitespaces)
             try await UserService.saveCoachApplication(userID: user.id, name: cleanName, specialty: specialty,
                                                        years: Int(yearsText) ?? 0,
-                                                       certificate: certificateName)
+                                                       certificate: certificateName,
+                                                       certificateURL: certificateURL)
             user.name = cleanName
             user.coachStatus = .pending
             user.coachRejectionReason = ""
             try await auth.save(user)   // RootView opens Coach approval status
+        } catch let error as CloudinaryError {
+            formError = error.errorDescription
         } catch {
             formError = "We could not send your application. Check your connection and try again"
         }

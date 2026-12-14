@@ -11,7 +11,7 @@ import SwiftUI
 enum AuthScreen: Hashable {
     case signUp
     case login
-    case forgotPassword
+    case forgotPassword(email: String)   // carries the email typed on Log in
 }
 
 // Owns the NavigationStack of the signed-out part of the app:
@@ -28,8 +28,8 @@ struct AuthFlowView: View {
                         SignUpView(path: $path)
                     case .login:
                         LoginView(path: $path)
-                    case .forgotPassword:
-                        ForgotPasswordView(path: $path)
+                    case .forgotPassword(let email):
+                        ForgotPasswordView(path: $path, email: email)
                     }
                 }
         }

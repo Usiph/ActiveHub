@@ -22,6 +22,7 @@ class ProfileFormModel {
     var goalWeightText = ""      // kg or lb
     var goal: FitnessGoal = .maintain
     var activityLevel: ActivityLevel = .moderate
+    var selectedImage: UIImage?          // a new photo the person picked, not uploaded yet
 
     var nameError: String?
     var dobError: String?
