@@ -7,10 +7,13 @@
 
 import Foundation
 
-// Firestore collection names for Feature 1 and Feature 5 (Ahmed). Teammates you need to add your own
-// names for their features in their own files.
+
 enum Collections {
-    static let users = "users"                          // users/uid: account, profile, targets, privacy
-    static let coachApplications = "coachApplications"  // coachApplications/uid: coach sign-up form
-    static let achievements = "achievements"            // users/uid/achievements: points, streak, badges
+    static let users = "users"                          // users/{uid}: account, profile, targets, privacy, reminders
+    static let coachApplications = "coachApplications"  // coachApplications/{uid}: coach sign-up form
+    static let achievements = "achievements"            // users/{uid}/achievements: points, streak, badges
+
+    // Collections where every document has a "userID" field. When a member deletes their
+    // account, Feature 1 deletes the documents in these collections. Teammates: add yours here.
+    static let ownedByUser: [String] = []
 }
