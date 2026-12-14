@@ -34,13 +34,15 @@ enum UserService {
 
     // The coach's form, saved for the admin to review: coachApplications/{uid}
     static func saveCoachApplication(userID: String, name: String, specialty: Specialty,
-                                     years: Int, certificate: String) async throws {
+                                     years: Int, certificate: String,
+                                     certificateURL: String) async throws {
         let data: [String: Any] = [
             "userID": userID,
             "name": name,
             "specialty": specialty.rawValue,
             "yearsExperience": years,
-            "certificate": certificate,
+            "certificate": certificate,          // the file name
+            "certificateURL": certificateURL,    // where the admin opens it
             "submittedAt": Timestamp(date: Date())
         ]
         try await db.collection(Collections.coachApplications).document(userID).setData(data)

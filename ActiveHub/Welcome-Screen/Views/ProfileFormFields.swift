@@ -6,11 +6,13 @@
 //
 
 import SwiftUI
+import PhotosUI
 
-// Name, date of birth, height, weights, goal and activity level
+// Photo, name, date of birth, height, weights, goal and activity level
 struct ProfileFormFields: View {
     @Bindable var form: ProfileFormModel
     var showsDOB = true
+    var currentPhotoURL: String? = nil     // the saved photo, shown until a new one is picked
 
     // Same switch as Settings, so the choice follows the person everywhere
     @AppStorage("useMetric") private var useMetric = true
@@ -29,6 +31,8 @@ struct ProfileFormFields: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            PhotoPickerBox(form: form, currentPhotoURL: currentPhotoURL)
+
             FormField(title: "Name", text: $form.name, prompt: "Your display name", error: form.nameError)
 
             if showsDOB {
@@ -142,4 +146,51 @@ struct ActivityChips: View {
             .padding()
     }
     .background(Theme.bgScreen)
+}
+
+// A round photo the person taps to choose from their library. The upload happens when the form is saved.
+struct PhotoPickerBox: View {
+    @Bindable var form: ProfileFormModel
+    var currentPhotoURL: String?
+    @State private var pickerItem: PhotosPickerItem?
+
+    var body: some View {
+        VStack(spacing: 8) {
+            PhotosPicker(selection: $pickerItem, matching: .images) {
+                ZStack {
+                    Circle().fill(Theme.brandTintSoft)
+                    if let image = form.selectedImage {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else if let text = currentPhotoURL, let url = URL(string: text) {
+                        AsyncImage(url: url) { image in
+                            image.resizable().scaledToFill()
+                        } placeholder: {
+                            ProgressView()
+                        }
+                    } else {
+                        Image(systemName: "camera")
+                            .font(.title2)
+                            .foregroundStyle(Theme.brandPrimary)
+                    }
+                }
+                .frame(width: 88, height: 88)
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(Theme.brandPrimary, lineWidth: 1))
+            }
+            Text(form.selectedImage == nil && currentPhotoURL == nil ? "Add a photo (optional)" : "Change photo")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.brandPrimary)
+        }
+        .frame(maxWidth: .infinity)
+        .onChange(of: pickerItem) { _, item in
+            Task {
+                if let data = try? await item?.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    form.selectedImage = image
+                }
+            }
+        }
+    }
 }

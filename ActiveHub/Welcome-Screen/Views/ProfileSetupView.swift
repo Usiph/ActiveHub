@@ -55,6 +55,15 @@ struct ProfileSetupView: View {
             .background(Theme.bgScreen)
             .navigationTitle("Profile setup")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        auth.wantsToReviewConsent = true   // back to Consent
+                    } label: {
+                        Label("Back", systemImage: "chevron.left")
+                    }
+                }
+            }
         }
     }
 
@@ -67,6 +76,10 @@ struct ProfileSetupView: View {
         defer { isLoading = false }
 
         do {
+            // A new photo goes to Cloudinary first, and only its link is saved
+            if let image = form.selectedImage {
+                user.photoURL = try await CloudinaryManager.shared.uploadImage(image)
+            }
             form.apply(to: &user, includesDOB: true)
 
             // The first targets come from the formula. The next screen lets the member edit them.
@@ -82,6 +95,8 @@ struct ProfileSetupView: View {
 
             try await auth.save(user)
             auth.wantsToEditProfile = false   // RootView opens Daily targets
+        } catch let error as CloudinaryError {
+            errorMessage = error.errorDescription
         } catch {
             errorMessage = "We could not save your profile. Check your connection and try again"
         }

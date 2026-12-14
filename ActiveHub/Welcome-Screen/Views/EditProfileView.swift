@@ -8,13 +8,13 @@
 import SwiftUI
 
 // Edit profile change the details given at setup.
-// Changing weight, height, activity or goal offers to recalculate the daily targets.
+// Changing weight, height, activity or goal updates the daily targets by itself.
+// Each target can still be changed one by one on the Daily targets screen.
 struct EditProfileView: View {
     @Environment(AuthViewModel.self) private var auth
     @Environment(\.dismiss) private var dismiss
 
     @State private var form: ProfileFormModel
-    @State private var recalculate = true
     @State private var isLoading = false
     @State private var errorMessage: String?
 
@@ -26,21 +26,7 @@ struct EditProfileView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
 
-                ProfileFormFields(form: form, showsDOB: false)
-
-                if affectsTargets {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("This change affects your daily targets.", systemImage: "info.circle")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.brandOnTint)
-                        Toggle("Recalculate my daily targets", isOn: $recalculate)
-                            .tint(Theme.brandAccent)
-                            .font(.subheadline)
-                            .foregroundStyle(Theme.textPrimary)
-                    }
-                    .padding(12)
-                    .background(Theme.brandTint, in: .rect(cornerRadius: 12))
-                }
+                ProfileFormFields(form: form, showsDOB: false, currentPhotoURL: auth.appUser?.photoURL)
 
                 if let errorMessage {
                     ErrorBanner(message: errorMessage)
@@ -88,7 +74,11 @@ struct EditProfileView: View {
         defer { isLoading = false }
 
         do {
-            let shouldRecalculate = affectsTargets && recalculate
+            let shouldRecalculate = affectsTargets
+            // A new photo goes to Cloudinary first, and only its link is saved
+            if let image = form.selectedImage {
+                user.photoURL = try await CloudinaryManager.shared.uploadImage(image)
+            }
             form.apply(to: &user, includesDOB: false)
 
             if shouldRecalculate {
@@ -102,6 +92,8 @@ struct EditProfileView: View {
             }
             try await auth.save(user)
             dismiss()   // back to Profile
+        } catch let error as CloudinaryError {
+            errorMessage = error.errorDescription
         } catch {
             errorMessage = "We could not save your changes. Try again"
         }
