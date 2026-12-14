@@ -28,14 +28,20 @@ final class FeedViewModel {
         defer { isLoading = false }
         do {
             let friendships = try await service.loadFriendships()
-            let friendIds = friendships
-                .filter { $0.status == "accepted" }
-                .compactMap { $0.userIds.first { $0 != me } }
-            let friends = try await service.fetchMembers(ids: friendIds)
+            let friendshipsByFriend = Dictionary(grouping: friendships) {
+                $0.userIds.first { $0 != me } ?? ""
+            }
+            var friendIds: [String] = []
+            for (friendId, records) in friendshipsByFriend {
+                guard !friendId.isEmpty,
+                      records.allSatisfy({ $0.status == "accepted" }) else { continue }
+                friendIds.append(friendId)
+            }
+            let friends = try await service.fetchMembers(ids: Array(Set(friendIds)))
             // only members who turned sharing on appear in feeds
             let visible = friends.filter { $0.sharesWithFriends }
             storyFriends = visible
-            posts = try await service.fetchFeed(authorIds: visible.map(\.id))
+            posts = try await service.fetchFeed(authorIds: visible.map { $0.id })
             errorText = nil
         } catch {
             errorText = error.localizedDescription

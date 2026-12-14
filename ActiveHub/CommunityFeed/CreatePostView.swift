@@ -58,7 +58,7 @@ struct CreatePostView: View {
                 publish()
             }
         }
-        .errorAlert($viewModel.errorText)
+        .errorAlert(Binding(get: { viewModel.errorText }, set: { viewModel.errorText = $0 }))
     }
 
     private func publish() {
