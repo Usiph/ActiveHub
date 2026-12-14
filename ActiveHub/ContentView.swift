@@ -3,15 +3,16 @@ import Playgrounds
 
 struct ContentView: View {
     var body: some View {
-        // for now the app opens the member tabs
-        // later this will check login and show the right tabs for the role
-        MemberTabView()
+        // RootView shows Welcome, the set-up screens or the tab bar of the signed-in role
+        RootView()
     }
 }
 
 #Preview {
     ContentView()
+        .environment(AuthViewModel())
 }
+
 
 #Playground {
     _ = 1 + 2

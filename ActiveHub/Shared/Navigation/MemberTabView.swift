@@ -44,9 +44,7 @@ struct MemberTabView: View {
 
             Tab("Profile", systemImage: "person.crop.circle") {
                 NavigationStack {
-                    // replace with ProfileView()
-                    PlaceholderScreen(title: "Profile", owner: "Ahmed",
-                                      systemImage: "person.crop.circle")
+                    ProfileView()
                 }
             }
         }
