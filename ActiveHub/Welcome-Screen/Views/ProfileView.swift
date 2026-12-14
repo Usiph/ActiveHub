@@ -90,8 +90,7 @@ struct ProfileView: View {
 
     private func statTile(_ title: String, value: String, icon: String) -> some View {
         NavigationLink {
-            // Feature 5: replace with AchievementsView()
-            PlaceholderScreen(title: "Achievements", owner: "Feature 5", systemImage: "trophy")
+            AchievementsView().hidesTabBar()
         } label: {
             VStack(spacing: 4) {
                 Image(systemName: icon)
