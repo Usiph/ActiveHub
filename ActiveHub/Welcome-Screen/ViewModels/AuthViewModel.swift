@@ -33,6 +33,7 @@ class AuthViewModel {
     var isCheckingSession = true         // true until Firebase reports the session
     var isWorking = false                // true while sign up or delete is running, so the route does not flicker
     var wantsToEditProfile = false       // "Back" from Daily targets returns to Profile setup
+    var wantsToReviewConsent = false     // "Back" from Profile setup returns to Consent
     private var handle: AuthStateDidChangeListenerHandle?
 
     // Which screen to show
@@ -54,7 +55,7 @@ class AuthViewModel {
             case .none: return .coachApplication
             }
         case .member:
-            if !user.consentAccepted { return .consent }
+            if !user.consentAccepted || wantsToReviewConsent { return .consent }
             if !user.profileCompleted || wantsToEditProfile { return .profileSetup }
             if !user.targetsConfirmed { return .dailyTargets }
             return .main(.member)
@@ -119,6 +120,7 @@ class AuthViewModel {
         try? Auth.auth().signOut()
         appUser = nil
         wantsToEditProfile = false
+        wantsToReviewConsent = false
     }
 
     //  Saving changes

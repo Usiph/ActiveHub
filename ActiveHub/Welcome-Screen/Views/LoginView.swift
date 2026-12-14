@@ -33,7 +33,7 @@ struct LoginView: View {
                           isSecure: true, error: passwordError)
 
                 Button("Forgot password?") {
-                    path.append(.forgotPassword)
+                    path.append(.forgotPassword(email: email.trimmingCharacters(in: .whitespaces)))
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.brandPrimary)

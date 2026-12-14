@@ -8,10 +8,12 @@
 import SwiftUI
 
 // Consent explains what is tracked and asks for permission before tracking starts.
-// Sharing choices are off by default and can be changed later in Privacy and sharing.
+// The person must agree that their data is stored. That agreement is the consent.
+// The sharing and reminder choices are optional, off by default, and can be changed later in Privacy and sharing.
 struct ConsentView: View {
     @Environment(AuthViewModel.self) private var auth
 
+    @State private var agreed = false          // the consent itself: agreeing that the data is stored
     @State private var shareWithFriends = false
     @State private var shareWithCoach = false
     @State private var remindersAllowed = false
@@ -44,6 +46,26 @@ struct ConsentView: View {
                     }
                     .cardStyle()
 
+                    // The consent. Without this the person cannot continue.
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle(isOn: $agreed) {
+                            Text("I understand and agree that ActiveHub stores the data listed above.")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.textPrimary)
+                        }
+                        .tint(Theme.brandAccent)
+                    }
+                    .cardStyle()
+
+                    // Optional choices
+                    Text("Optional: sharing and reminders")
+                        .font(.headline)
+                        .foregroundStyle(Theme.textPrimary)
+                    Text("You can skip these. You can change them any time in Privacy and sharing.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                        .padding(.top, -8)
+
                     VStack(spacing: 0) {
                         toggleRow("Share activity with friends",
                                   detail: "Friends can see your posts and challenge scores.",
@@ -73,7 +95,14 @@ struct ConsentView: View {
                         }
                     }
                     .buttonStyle(.main)
-                    .disabled(isLoading)
+                    .disabled(isLoading || !agreed)
+
+                    if !agreed {
+                        Text("Switch on the agreement above to continue.")
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                            .frame(maxWidth: .infinity)
+                    }
 
                     Button("Decline") {
                         showDeclineDialog = true
@@ -88,6 +117,24 @@ struct ConsentView: View {
             .background(Theme.bgScreen)
             .navigationTitle("Privacy and consent")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        auth.signOut()   // the account stays. Back returns to Welcome, and Consent shows again at the next log in
+                    } label: {
+                        Label("Back", systemImage: "chevron.left")
+                    }
+                }
+            }
+            .onAppear {
+                // Coming back from Profile setup: show the choices made before
+                if let user = auth.appUser, user.consentAccepted {
+                    agreed = true
+                    shareWithFriends = user.shareWithFriends
+                    shareWithCoach = user.shareWithCoach
+                    remindersAllowed = user.remindersAllowed
+                }
+            }
             .confirmationDialog("Not ready to accept?", isPresented: $showDeclineDialog, titleVisibility: .visible) {
                 Button("Log out for now") {
                     auth.signOut()   // the account stays, and this page is shown again at the next log in
@@ -127,7 +174,7 @@ struct ConsentView: View {
     }
 
     private func accept() async {
-        guard var user = auth.appUser else { return }
+        guard var user = auth.appUser, agreed else { return }
         errorMessage = nil
         isLoading = true
         defer { isLoading = false }
@@ -137,7 +184,8 @@ struct ConsentView: View {
         user.shareWithCoach = shareWithCoach
         user.remindersAllowed = remindersAllowed
         do {
-            try await auth.save(user)   // RootView then opens Profile setup
+            try await auth.save(user)
+            auth.wantsToReviewConsent = false   // RootView then opens Profile setup
         } catch {
             errorMessage = "We could not save your choices. Try again"
         }

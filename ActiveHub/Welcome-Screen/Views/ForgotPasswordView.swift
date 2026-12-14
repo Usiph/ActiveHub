@@ -13,10 +13,16 @@ struct ForgotPasswordView: View {
     @Environment(AuthViewModel.self) private var auth
     @Binding var path: [AuthScreen]
 
-    @State private var email = ""
+    @State private var email: String
     @State private var emailError: String?
     @State private var isSent = false
     @State private var isLoading = false
+
+    // email is what the person already typed on Log in, so they do not type it twice
+    init(path: Binding<[AuthScreen]>, email: String = "") {
+        _path = path
+        _email = State(initialValue: email)
+    }
 
     var body: some View {
         ScrollView {
@@ -49,7 +55,7 @@ struct ForgotPasswordView: View {
                 .disabled(isLoading)
 
                 Button("Back to log in") {
-                    path = [.login]
+                    if !path.isEmpty { path.removeLast() }   // back to Log in, with the fields as they were
                 }
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.brandPrimary)
@@ -79,7 +85,8 @@ struct ForgotPasswordView: View {
 
 #Preview {
     NavigationStack {
-        ForgotPasswordView(path: .constant([.login, .forgotPassword]))
+        ForgotPasswordView(path: .constant([.login, .forgotPassword(email: "sara@example.com")]),
+                           email: "sara@example.com")
     }
     .environment(AuthViewModel())
 }
