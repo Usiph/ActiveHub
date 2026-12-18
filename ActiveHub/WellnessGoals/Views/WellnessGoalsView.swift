@@ -327,7 +327,7 @@ struct WellnessGoalsView: View {
             }
             Divider().padding(.leading, 52)
             linkRow("Progress photos", icon: "photo.on.rectangle") {
-                Text("Progress photos") // temporary, will change later
+                ProgressPhotosView(wellness: viewModel)
             }
             Divider().padding(.leading, 52)
             // Feature 1 has one Reminders screen for the whole app, so we link to it

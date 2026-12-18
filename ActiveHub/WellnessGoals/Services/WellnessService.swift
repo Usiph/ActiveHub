@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import FirebaseCore
 import FirebaseAuth
 import FirebaseFirestore
@@ -7,11 +8,13 @@ import FirebaseFirestore
 // users/uid/wellness/goals            -> the user's goals
 // users/uid/wellnessDays/2026-12-11   -> one document per day
 // users/uid/weights/2026-12-11         -> one weigh-in per day
+// users/uid/progressPhotos/{auto id}    -> progress photos (the image is on Cloudinary)
 enum WellnessCollections {
     static let wellness = "wellness"
     static let goalsDocument = "goals"
     static let days = "wellnessDays"
     static let weights = "weights"
+    static let photos = "progressPhotos"
 }
 
 // talks to Firestore, so the view model doesn't need to know how the data is saved
@@ -112,6 +115,33 @@ final class WellnessService {
 
     func deleteWeight(on date: Date) async throws {
         try await weightsRef.document(dayID(for: date)).delete()
+    }
+
+    // MARK: - Progress photos
+
+    private var photosRef: CollectionReference {
+        userRef.collection(WellnessCollections.photos)
+    }
+
+    // newest first
+    func loadPhotos() async throws -> [ProgressPhoto] {
+        let snapshot = try await photosRef.order(by: "date", descending: true).getDocuments()
+        return snapshot.documents.compactMap { ProgressPhoto(id: $0.documentID, document: $0.data()) }
+    }
+
+    // uploads the image to Cloudinary, then saves its link in Firestore
+    func addPhoto(_ image: UIImage, weightKg: Double, note: String) async throws -> ProgressPhoto {
+        let link = try await CloudinaryManager.shared.uploadImage(image)
+        let document = photosRef.document()
+        let photo = ProgressPhoto(id: document.documentID, imageURL: link,
+                                  date: .now, weightKg: weightKg, note: note)
+        try await document.setData(photo.document)
+        return photo
+    }
+
+    // removes it from the list (the file stays on Cloudinary, deleting there needs a secret key)
+    func deletePhoto(_ photo: ProgressPhoto) async throws {
+        try await photosRef.document(photo.id).delete()
     }
 
     // MARK: - Profile (Feature 1)
