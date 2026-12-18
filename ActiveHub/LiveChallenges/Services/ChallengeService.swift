@@ -6,9 +6,11 @@ import FirebaseFirestore
 // Firestore names for Feature 7
 // challenges/{id}                  -> the challenge (title, metric, dates, who is in it)
 // challenges/{id}/scores/{uid}     -> each person's score, one number per day
+// challenges/{id}/messages/{auto}  -> the challenge chat
 enum ChallengeCollections {
     static let challenges = "challenges"
     static let scores = "scores"
+    static let messages = "messages"
 }
 
 // talks to Firestore for the challenges, so the view models don't need to know how it's saved
@@ -90,6 +92,33 @@ final class ChallengeService {
                 "updatedAt": Timestamp(date: .now)
             ], merge: true)
         }
+    }
+
+    // MARK: - Chat
+
+    private func messagesRef(_ challengeID: String) -> CollectionReference {
+        challengesRef.document(challengeID).collection(ChallengeCollections.messages)
+    }
+
+    // the last 100 messages, oldest first, and again every time someone sends one
+    func listenToMessages(challengeID: String,
+                          onChange: @escaping ([ChatMessage]) -> Void) -> ListenerRegistration {
+        messagesRef(challengeID)
+            .order(by: "sentAt", descending: false)
+            .limit(toLast: 100)
+            .addSnapshotListener { snapshot, _ in
+                let messages = snapshot?.documents.compactMap {
+                    ChatMessage(id: $0.documentID, document: $0.data())
+                } ?? []
+                onChange(messages)
+            }
+    }
+
+    func sendMessage(_ text: String, name: String, challengeID: String) async throws {
+        let document = messagesRef(challengeID).document()
+        let message = ChatMessage(id: document.documentID, senderID: currentUserID,
+                                  senderName: name, text: text, sentAt: .now)
+        try await document.setData(message.document)
     }
 
     // MARK: - People

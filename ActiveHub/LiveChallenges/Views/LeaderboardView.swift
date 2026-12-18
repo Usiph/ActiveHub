@@ -19,6 +19,18 @@ struct LeaderboardView: View {
                     podium
                 }
 
+                NavigationLink {
+                    ChallengeChatView(challenge: viewModel.challenge)
+                } label: {
+                    Label("Open group chat", systemImage: "bubble.left.and.bubble.right.fill")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(Theme.brandTint, in: .rect(cornerRadius: 12))
+                        .foregroundStyle(Theme.brandOnTint)
+                }
+                .buttonStyle(.plain)
+
                 VStack(spacing: 0) {
                     ForEach(viewModel.rows) { row in
                         rankRow(row)
@@ -44,6 +56,17 @@ struct LeaderboardView: View {
         .background(Theme.bgScreen)
         .navigationTitle("Live Leaderboard")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NavigationLink {
+                    ChallengeChatView(challenge: viewModel.challenge)
+                } label: {
+                    Image(systemName: "bubble.left.and.bubble.right.fill")
+                }
+                .accessibilityLabel("Open challenge chat")
+                .tint(Theme.brandPrimary)
+            }
+        }
         .onAppear { viewModel.startListening() }
         .onDisappear { viewModel.stopListening() }
     }
