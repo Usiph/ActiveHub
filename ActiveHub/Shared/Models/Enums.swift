@@ -42,7 +42,7 @@ enum ActivityLevel: String, CaseIterable, Identifiable {
         }
     }
 
-    // Activity multiplier used with the MifflinSt Jeor formula
+    // Activity multiplier used with the Mifflin-St Jeor formula
     var multiplier: Double {
         switch self {
         case .sedentary: return 1.2
@@ -64,4 +64,25 @@ enum CoachStatus: String {
 enum AccountStatus: String {
     case active
     case suspended
+}
+
+// Main coaching specialty shown on the coach profile
+enum Specialty: String, CaseIterable, Identifiable {
+    case strength
+    case weightLoss
+    case cardio
+    case yogaMobility
+    case general
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .strength: return "Strength"
+        case .weightLoss: return "Weight loss"
+        case .cardio: return "Cardio"
+        case .yogaMobility: return "Yoga and mobility"
+        case .general: return "General fitness"
+        }
+    }
 }
