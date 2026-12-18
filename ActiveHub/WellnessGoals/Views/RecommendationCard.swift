@@ -35,6 +35,8 @@ struct RecommendationCard: View {
                 .padding(.trailing, -12)
             }
 
+            priorityBadge
+
             Text(recommendation.title)
                 .font(.headline)
                 .foregroundStyle(Theme.textPrimary)
@@ -59,5 +61,38 @@ struct RecommendationCard: View {
         }
         .frame(maxHeight: .infinity, alignment: .top)
         .cardStyle()
+        // a red edge on the cards that matter most
+        .overlay(
+            RoundedRectangle(cornerRadius: Theme.cornerRadius)
+                .stroke(Theme.dangerText.opacity(0.5), lineWidth: 1.5)
+                .opacity(recommendation.priority == .high ? 1 : 0)
+        )
+    }
+
+    // small coloured label: High priority / Medium / Low
+    private var priorityBadge: some View {
+        Label(recommendation.priority.label, systemImage: recommendation.priority.icon)
+            .font(.caption.weight(.semibold))
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .foregroundStyle(badgeText)
+            .background(badgeBackground, in: .capsule)
+            .accessibilityLabel("Priority: \(recommendation.priority.label)")
+    }
+
+    private var badgeText: Color {
+        switch recommendation.priority {
+        case .high:   return Theme.dangerText
+        case .medium: return Theme.brandOnTint
+        case .low:    return Theme.textSecondary
+        }
+    }
+
+    private var badgeBackground: Color {
+        switch recommendation.priority {
+        case .high:   return Theme.dangerBg
+        case .medium: return Theme.brandTint
+        case .low:    return Theme.border.opacity(0.4)
+        }
     }
 }

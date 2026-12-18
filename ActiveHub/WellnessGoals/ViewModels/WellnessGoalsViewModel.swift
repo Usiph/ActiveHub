@@ -43,6 +43,8 @@ final class WellnessGoalsViewModel {
     var allRecommendations: [Recommendation] {
         engine.suggestions(goals: goals, today: today, weights: weights)
             .filter { !hiddenIDs.contains($0.id) }
+            // the most important ones come first
+            .sorted { $0.priority.rawValue > $1.priority.rawValue }
             .map { recommendation in
                 var copy = recommendation
                 copy.isAdded = addedIDs.contains(recommendation.id)
@@ -79,10 +81,12 @@ final class WellnessGoalsViewModel {
     }
 
     // how close the user is to the goal weight
+    // works both ways: losing weight (goal lower) or gaining weight (goal higher)
     var weightProgress: Double {
-        let totalToLose = today.startWeightKg - goals.goalWeightKg
-        let lostSoFar = today.startWeightKg - today.currentWeightKg
-        return progress(lostSoFar, of: totalToLose)
+        let totalChange = goals.goalWeightKg - today.startWeightKg
+        let changeSoFar = today.currentWeightKg - today.startWeightKg
+        guard totalChange != 0 else { return 1 }
+        return min(max(changeSoFar / totalChange, 0), 1)
     }
 
     // MARK: - Text for the screen
@@ -99,8 +103,13 @@ final class WellnessGoalsViewModel {
 
     // save new goals from the Set Goals screen
     func updateGoals(_ newGoals: WellnessGoals) {
+        let weightChanged = newGoals.goalWeightKg != goals.goalWeightKg
         goals = newGoals
         saveGoals()
+        // the goal weight is also in the profile, so both stay the same
+        if weightChanged {
+            updateProfile(["goalWeightKg": newGoals.goalWeightKg])
+        }
     }
 
     // save the form from the Daily Check-in screen
@@ -135,6 +144,7 @@ final class WellnessGoalsViewModel {
         if Calendar.current.isDateInToday(entry.date) {
             today.currentWeightKg = entry.weightKg
             saveToday()
+            updateProfile(["weightKg": entry.weightKg])
         }
 
         guard service.isAvailable else { return }
@@ -190,10 +200,16 @@ final class WellnessGoalsViewModel {
         guard service.isAvailable else { return }
 
         do {
+            // the weight and goal weight the user entered when signing up
+            let profile = try await service.loadProfile()
+
             if let savedGoals = try await service.loadGoals() {
                 goals = savedGoals
             } else {
-                // first time: save the starting goals
+                // first time: start from the profile's goal weight
+                if let goalWeight = profile?.goalWeightKg, goalWeight > 0 {
+                    goals.goalWeightKg = goalWeight
+                }
                 try await service.saveGoals(goals)
             }
 
@@ -202,13 +218,32 @@ final class WellnessGoalsViewModel {
             } else {
                 // a new day: water, sleep and steps start at 0, the weight stays
                 let lastDay = try await service.loadLatestDay()
+                // no saved day yet: the weight comes from the profile
+                let profileWeight = (profile?.weightKg ?? 0) > 0 ? profile?.weightKg : nil
+                let startWeight = lastDay?.startWeightKg ?? profileWeight ?? today.startWeightKg
                 today = DailyWellness(
                     waterLitres: 0,
                     sleepHours: 0,
                     steps: 0,
-                    currentWeightKg: lastDay?.currentWeightKg ?? today.currentWeightKg,
-                    startWeightKg: lastDay?.startWeightKg ?? today.startWeightKg
+                    currentWeightKg: lastDay?.currentWeightKg ?? profileWeight ?? today.currentWeightKg,
+                    startWeightKg: startWeight
                 )
+                try await service.saveToday(today)
+            }
+
+            // the real weigh-ins, so the suggestions use them (not the samples)
+            weights = try await service.loadWeights()
+
+            // the goal weight lives in the profile, so the profile always wins
+            if let goalWeight = profile?.goalWeightKg, goalWeight > 0, goalWeight != goals.goalWeightKg {
+                goals.goalWeightKg = goalWeight
+                try await service.saveGoals(goals)
+            }
+
+            // no weigh-ins yet: the profile from sign up is the only weight we know
+            if weights.isEmpty, let profile, profile.weightKg > 0 {
+                today.currentWeightKg = profile.weightKg
+                today.startWeightKg = profile.weightKg
                 try await service.saveToday(today)
             }
         } catch {
@@ -226,6 +261,13 @@ final class WellnessGoalsViewModel {
             } catch {
                 errorMessage = "Couldn't save your water. Check your connection."
             }
+        }
+    }
+
+    private func updateProfile(_ fields: [String: Any]) {
+        guard service.isAvailable else { return }
+        Task {
+            try? await service.updateProfile(fields)
         }
     }
 

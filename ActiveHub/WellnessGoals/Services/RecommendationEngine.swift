@@ -21,7 +21,8 @@ struct RecommendationEngine {
                 title: "You're on track today",
                 detail: "Keep it up!",
                 reason: "Your water, steps and sleep are all close to your goals.",
-                buttonTitle: "Got it"))
+                buttonTitle: "Got it",
+                priority: .low))
         }
         return list
     }
@@ -47,7 +48,8 @@ struct RecommendationEngine {
             detail: String(format: "You are %.1f L away from your water goal", left),
             reason: String(format: "You had %.1f L of your %.1f L water goal today.",
                            today.waterLitres, goals.waterLitres),
-            buttonTitle: "+1 glass")
+            buttonTitle: "+1 glass",
+            priority: left > goals.waterLitres / 2 ? .medium : .low)
     }
 
     // walked less than 70% of the step goal
@@ -63,7 +65,8 @@ struct RecommendationEngine {
             title: "\(minutes) minute walk",
             detail: "About \(left.formatted()) steps left today",
             reason: "You walked \(today.steps.formatted()) of your \(goals.steps.formatted()) step goal.",
-            buttonTitle: "Add to plan")
+            buttonTitle: "Add to plan",
+            priority: Double(today.steps) < Double(goals.steps) * 0.3 ? .high : .medium)
     }
 
     // slept more than 1 hour less than the goal
@@ -75,7 +78,8 @@ struct RecommendationEngine {
             title: "Go to bed 30 minutes earlier",
             detail: "You slept \(Int(today.sleepHours)) h last night",
             reason: "Your sleep goal is \(Int(goals.sleepHours)) h, but you slept \(Int(today.sleepHours)) h.",
-            buttonTitle: "Got it")
+            buttonTitle: "Got it",
+            priority: goals.sleepHours - today.sleepHours >= 2 ? .high : .medium)
     }
 
     // felt tired or low in the daily check-in
@@ -87,7 +91,8 @@ struct RecommendationEngine {
             title: "10 minute stretching",
             detail: "Light movement can help when you feel \(mood.rawValue)",
             reason: "You said you feel \(mood.rawValue) in today's check-in.",
-            buttonTitle: "Add to plan")
+            buttonTitle: "Add to plan",
+            priority: mood == .low ? .high : .medium)
     }
 
     // looks at the weight in the last 2 weeks and the goal weight
@@ -99,7 +104,8 @@ struct RecommendationEngine {
                 title: "Log your weight",
                 detail: "Weigh in once a week to see your progress",
                 reason: "You don't have 2 weigh-ins in the last 2 weeks yet.",
-                buttonTitle: "Got it")
+                buttonTitle: "Got it",
+            priority: .medium)
         }
 
         let goal = goals.goalWeightKg
@@ -112,7 +118,8 @@ struct RecommendationEngine {
                 title: "You reached your goal weight!",
                 detail: "Set a new goal to keep going",
                 reason: String(format: "Your last weigh-in (%.1f kg) is at your goal of %.0f kg.", current, goal),
-                buttonTitle: "Nice!")
+                buttonTitle: "Nice!",
+            priority: .low)
         }
 
         // wants to gain weight
@@ -122,7 +129,8 @@ struct RecommendationEngine {
                 title: "Add a healthy snack",
                 detail: "Nuts, yogurt or a fruit smoothie",
                 reason: String(format: "Your goal (%.0f kg) is higher than your last weigh-in (%.1f kg).", goal, current),
-                buttonTitle: "Add to log")
+                buttonTitle: "Add to log",
+            priority: .medium)
         }
 
         // wants to lose weight and it's going down
@@ -132,7 +140,8 @@ struct RecommendationEngine {
                 title: "20 minute strength session",
                 detail: "Helps you keep muscle while you lose weight",
                 reason: String(format: "You lost %.1f kg in the last 2 weeks. Nice work!", -change),
-                buttonTitle: "Add to plan")
+                buttonTitle: "Add to plan",
+            priority: .low)
         }
 
         // wants to lose weight but it's the same or going up
@@ -143,6 +152,7 @@ struct RecommendationEngine {
             reason: change > 0
                 ? String(format: "Your weight went up %.1f kg in the last 2 weeks, and your goal is lower.", change)
                 : "Your weight stayed the same in the last 2 weeks, and your goal is lower.",
-            buttonTitle: "Add to log")
+            buttonTitle: "Add to log",
+            priority: change > 0 ? .high : .medium)
     }
 }

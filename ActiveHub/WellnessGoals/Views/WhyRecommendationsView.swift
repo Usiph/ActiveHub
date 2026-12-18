@@ -30,7 +30,7 @@ struct WhyRecommendationsView: View {
                     }
                 }
 
-                Section("Why you got these") {
+                Section {
                     ForEach(viewModel.allRecommendations) { recommendation in
                         HStack(alignment: .top, spacing: 12) {
                             icon(recommendation.kind.icon)
@@ -41,10 +41,18 @@ struct WhyRecommendationsView: View {
                                 Text(recommendation.reason)
                                     .font(.footnote)
                                     .foregroundStyle(Theme.textSecondary)
+                                Text(recommendation.priority.label)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(recommendation.priority == .high
+                                                     ? Theme.dangerText : Theme.textSecondary)
                             }
                         }
                         .padding(.vertical, 2)
                     }
+                } header: {
+                    Text("Why you got these")
+                } footer: {
+                    Text("High priority means you are far from that goal today, so it is shown first.")
                 }
             }
             .scrollContentBackground(.hidden)

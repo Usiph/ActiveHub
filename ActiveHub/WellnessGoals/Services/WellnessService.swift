@@ -99,6 +99,20 @@ final class WellnessService {
         try await weightsRef.document(dayID(for: date)).delete()
     }
 
+    // MARK: - Profile (Feature 1)
+
+    // the user's profile from sign up, it has the weight and goal weight
+    func loadProfile() async throws -> AppUser? {
+        guard let uid = Auth.auth().currentUser?.uid else { return nil }
+        return try await UserService.loadUser(id: uid)
+    }
+
+    // keep the profile in step when the weight or goal weight changes here
+    func updateProfile(_ fields: [String: Any]) async throws {
+        guard let uid = Auth.auth().currentUser?.uid else { return }
+        try await UserService.updateFields(id: uid, fields)
+    }
+
     // MARK: - Helpers
 
     // the document name for a day, like "2026-12-11"
