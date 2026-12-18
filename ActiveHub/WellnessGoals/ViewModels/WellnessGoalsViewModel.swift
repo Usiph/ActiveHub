@@ -30,6 +30,117 @@ final class WellnessGoalsViewModel {
     // all weigh-ins, oldest first (sample values until Firestore loads)
     var weights: [WeightEntry] = WeightEntry.samples
 
+    // MARK: - Streak and encouragement
+
+    // days in a row the water goal was reached (today counts once it is reached)
+    var waterStreak = 3   // sample value until Firestore loads
+
+    // past days from Firestore, used to work out the streak
+    private var pastDays: [String: DailyWellness] = [:]
+
+    // a short message shown at the top when a goal is reached (hides by itself)
+    var celebration: Celebration?
+
+    struct Celebration: Identifiable, Equatable {
+        let id = UUID()
+        let title: String
+        let message: String
+        let icon: String
+    }
+
+    // the line under the title, it changes with today's progress
+    // it looks at water, steps, sleep and weight, and talks about the one that matters most now
+    var encouragement: String {
+        let waterLeft = goals.waterLitres - today.waterLitres
+        let glassesLeft = Int((waterLeft / 0.25).rounded(.up))
+        let stepsLeft = goals.steps - today.steps
+        let sleepShort = goals.sleepHours - today.sleepHours
+        let weightPercent = Int(weightProgress * 100)
+
+        // nothing logged yet today
+        if today.waterLitres == 0 && today.steps == 0 && today.sleepHours == 0 {
+            return waterStreak > 0
+                ? "Keep your \(waterStreak)-day streak going. Start with a glass of water."
+                : "New day, fresh start. Log your first glass of water."
+        }
+
+        // every daily goal reached
+        if waterLeft <= 0 && stepsLeft <= 0 && sleepShort <= 0 {
+            return "Every goal done today. You're on fire! 🔥"
+        }
+
+        // almost there: the closest goal first, so it feels easy to finish
+        if waterLeft > 0 && glassesLeft <= 2 {
+            return "Only \(glassesLeft) more \(glassesLeft == 1 ? "glass" : "glasses") to reach your water goal!"
+        }
+        if stepsLeft > 0 && stepsProgress >= 0.8 {
+            return "Just \(stepsLeft.formatted()) steps left. A short walk will do it!"
+        }
+
+        // slept badly: be kind
+        if today.sleepHours > 0 && sleepShort >= 2 {
+            return "Short night. Take it easy today and aim for bed a bit earlier."
+        }
+
+        // far behind on steps
+        if stepsLeft > 0 && stepsProgress < 0.5 {
+            return "\(stepsLeft.formatted()) steps to go. A 20 minute walk is about 2,000."
+        }
+
+        // close to the goal weight
+        if weightPercent >= 50 && weightPercent < 100 {
+            return "You're \(weightPercent)% of the way to your goal weight. Keep it up!"
+        }
+
+        if waterLeft > 0 {
+            return "You're \(Int(waterProgress * 100))% of the way to your water goal. Keep going!"
+        }
+        return "Water goal done! \(max(stepsLeft, 0).formatted()) steps to go."
+    }
+
+    var streakText: String {
+        waterStreak == 1 ? "1 day" : "\(waterStreak) days"
+    }
+
+    // works out the streak from the saved days
+    private func updateStreak() {
+        let calendar = Calendar.current
+        var streak = 0
+        var date = Date.now
+
+        // today only counts once its goal is reached, so start from yesterday if not yet
+        if today.waterLitres < goals.waterLitres {
+            date = calendar.date(byAdding: .day, value: -1, to: date) ?? date
+        }
+
+        while true {
+            let id = service.dayID(for: date)
+            let water = calendar.isDateInToday(date) ? today.waterLitres : pastDays[id]?.waterLitres ?? 0
+            guard water >= goals.waterLitres else { break }
+            streak += 1
+            date = calendar.date(byAdding: .day, value: -1, to: date) ?? date
+        }
+        waterStreak = streak
+    }
+
+    // shows a celebration when a goal goes from not reached to reached
+    private func celebrateIfReached(waterBefore: Double, stepsBefore: Int, sleepBefore: Double) {
+        if waterBefore < goals.waterLitres && today.waterLitres >= goals.waterLitres {
+            updateStreak()
+            celebration = Celebration(title: "Water goal reached!",
+                                      message: waterStreak > 1 ? "That's a \(waterStreak)-day streak 🔥" : "Nice start, keep it up tomorrow",
+                                      icon: "drop.fill")
+        } else if stepsBefore < goals.steps && today.steps >= goals.steps {
+            celebration = Celebration(title: "Step goal reached!",
+                                      message: "\(today.steps.formatted()) steps today",
+                                      icon: "figure.walk")
+        } else if sleepBefore < goals.sleepHours && today.sleepHours >= goals.sleepHours {
+            celebration = Celebration(title: "Well rested!",
+                                      message: "You hit your sleep goal",
+                                      icon: "moon.fill")
+        }
+    }
+
     // MARK: - Recommendations
 
     // makes the suggestions from the data above
@@ -114,8 +225,11 @@ final class WellnessGoalsViewModel {
 
     // save the form from the Daily Check-in screen
     func saveCheckIn(_ day: DailyWellness) {
+        let before = today
         today = day
         saveToday()
+        celebrateIfReached(waterBefore: before.waterLitres, stepsBefore: before.steps, sleepBefore: before.sleepHours)
+        updateStreak()
     }
 
     // clear today's check-in, the weight stays
@@ -188,8 +302,10 @@ final class WellnessGoalsViewModel {
 
     // add water, max is 8 L
     func addWater(litres: Double) {
+        let before = today
         today.waterLitres = min(today.waterLitres + litres, 8)
         saveToday()
+        celebrateIfReached(waterBefore: before.waterLitres, stepsBefore: before.steps, sleepBefore: before.sleepHours)
     }
 
     // MARK: - Firestore
@@ -233,6 +349,10 @@ final class WellnessGoalsViewModel {
 
             // the real weigh-ins, so the suggestions use them (not the samples)
             weights = try await service.loadWeights()
+
+            // the last 30 days, for the water streak
+            pastDays = try await service.loadRecentDays()
+            updateStreak()
 
             // the goal weight lives in the profile, so the profile always wins
             if let goalWeight = profile?.goalWeightKg, goalWeight > 0, goalWeight != goals.goalWeightKg {

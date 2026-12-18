@@ -18,9 +18,7 @@ struct WellnessGoalsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Your wellness today")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
+                headerCard
 
                 if sizeClass == .regular {
                     iPadLayout
@@ -37,6 +35,23 @@ struct WellnessGoalsView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Theme.bgScreen)
+        // banner that slides down when a goal is reached
+        .overlay(alignment: .top) {
+            if let celebration = viewModel.celebration {
+                celebrationBanner(celebration)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: celebration.id) {
+                        // hide it after 3 seconds
+                        try? await Task.sleep(for: .seconds(3))
+                        withAnimation { viewModel.celebration = nil }
+                    }
+            }
+        }
+        .animation(.spring(duration: 0.5), value: viewModel.celebration)
+        // a small vibration when a goal is reached
+        .sensoryFeedback(.success, trigger: viewModel.celebration?.id) { _, newID in
+            newID != nil   // only when a banner shows, not when it hides
+        }
         .navigationTitle("Wellness Goals")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -70,6 +85,72 @@ struct WellnessGoalsView: View {
             get: { viewModel.errorMessage != nil && isOnScreen },
             set: { if !$0 { viewModel.errorMessage = nil } }
         )
+    }
+
+    // MARK: - Header (streak and encouragement)
+
+    private var headerCard: some View {
+        HStack(spacing: 12) {
+            // streak flame
+            VStack(spacing: 2) {
+                Image(systemName: "flame.fill")
+                    .font(.title2)
+                    .foregroundStyle(viewModel.waterStreak > 0 ? Theme.brandPrimary : Theme.textSecondary)
+                    .symbolEffect(.bounce, value: viewModel.waterStreak)
+                Text(viewModel.streakText)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+            }
+            .frame(minWidth: iconSize * 2)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Water streak: \(viewModel.streakText)")
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(viewModel.waterStreak > 0 ? "Water streak" : "Start a streak")
+                    .font(.caption.weight(.bold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.textSecondary)
+                Text(viewModel.encouragement)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut, value: viewModel.encouragement)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(Theme.brandTintSoft, in: .rect(cornerRadius: Theme.cornerRadius))
+    }
+
+    private func celebrationBanner(_ celebration: WellnessGoalsViewModel.Celebration) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: celebration.icon)
+                .font(.title2)
+                .foregroundStyle(Theme.textInverse)
+                .symbolEffect(.bounce, value: celebration.id)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(celebration.title)
+                    .font(.headline)
+                Text(celebration.message)
+                    .font(.subheadline)
+            }
+            .foregroundStyle(Theme.textInverse)
+            Spacer(minLength: 0)
+            Image(systemName: "party.popper.fill")
+                .font(.title2)
+                .foregroundStyle(Theme.textInverse)
+        }
+        .padding(16)
+        .background(Theme.brandAccent, in: .rect(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+        .padding(.horizontal, Theme.screenPadding)
+        .padding(.top, 8)
+        .frame(maxWidth: 600)
+        .onTapGesture {
+            withAnimation { viewModel.celebration = nil }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Layouts
@@ -249,8 +330,9 @@ struct WellnessGoalsView: View {
                 Text("Progress photos") // temporary, will change later
             }
             Divider().padding(.leading, 52)
+            // Feature 1 has one Reminders screen for the whole app, so we link to it
             linkRow("Goal reminders", icon: "bell") {
-                Text("Goal reminders") // temporary, will change later
+                RemindersView()
             }
         }
         .background(Theme.bgCard, in: .rect(cornerRadius: Theme.cornerRadius))

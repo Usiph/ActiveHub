@@ -72,6 +72,21 @@ final class WellnessService {
         return DailyWellness(document: data)
     }
 
+    // the last few saved days with their date names ("2026-12-18"), newest first, for the streak
+    func loadRecentDays(limit: Int = 30) async throws -> [String: DailyWellness] {
+        let snapshot = try await daysRef
+            .order(by: "date", descending: true)
+            .limit(to: limit)
+            .getDocuments()
+        var days: [String: DailyWellness] = [:]
+        for document in snapshot.documents {
+            if let day = DailyWellness(document: document.data()) {
+                days[document.documentID] = day
+            }
+        }
+        return days
+    }
+
     func saveToday(_ day: DailyWellness) async throws {
         var data = day.document
         data["date"] = Timestamp(date: .now)   // used to find the latest day
@@ -116,7 +131,7 @@ final class WellnessService {
     // MARK: - Helpers
 
     // the document name for a day, like "2026-12-11"
-    private func dayID(for date: Date) -> String {
+    func dayID(for date: Date) -> String {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
