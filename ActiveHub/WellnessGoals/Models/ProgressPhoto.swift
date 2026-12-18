@@ -40,9 +40,10 @@ extension ProgressPhoto {
 
 extension ProgressPhoto {
     // empty links show the placeholder, so previews work without internet
+    // newest first, the same order Firestore gives back
     static let samples: [ProgressPhoto] = [
-        ProgressPhoto(id: "1", imageURL: "", date: .now.addingTimeInterval(-60 * 86_400), weightKg: 80),
+        ProgressPhoto(id: "3", imageURL: "", date: .now, weightKg: 73.8),
         ProgressPhoto(id: "2", imageURL: "", date: .now.addingTimeInterval(-30 * 86_400), weightKg: 77.9),
-        ProgressPhoto(id: "3", imageURL: "", date: .now, weightKg: 73.8)
+        ProgressPhoto(id: "1", imageURL: "", date: .now.addingTimeInterval(-60 * 86_400), weightKg: 80)
     ]
 }
