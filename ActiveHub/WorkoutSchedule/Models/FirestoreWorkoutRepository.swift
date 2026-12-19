@@ -6,6 +6,7 @@ import Foundation
 /// Saves the plan and sessions in Firestore:
 ///   users/uid/plannedWorkouts/workoutId
 ///   users/uid/workoutSessions/sessionId
+///   users/uid/workoutPresets/presetId
 /// Each document id is the item's UUID. Dates are saved as Firestore Timestamps,
 /// so other features can query sessions by date.
 final class FirestoreWorkoutRepository: WorkoutScheduleRepository {
@@ -51,6 +52,10 @@ final class FirestoreWorkoutRepository: WorkoutScheduleRepository {
         userDocument.collection(WorkoutCollections.workoutSessions)
     }
 
+    private var presetsCollection: CollectionReference {
+        userDocument.collection(WorkoutCollections.workoutPresets)
+    }
+
     // MARK: Plan
 
     func loadWorkouts() async throws -> [PlannedWorkout] {
@@ -81,6 +86,22 @@ final class FirestoreWorkoutRepository: WorkoutScheduleRepository {
 
     func deleteSession(_ session: WorkoutSession) async throws {
         try await sessionsCollection.document(session.id.uuidString).delete()
+    }
+
+    // MARK: Presets
+
+    func loadPresets() async throws -> [WorkoutPreset] {
+        let snapshot = try await presetsCollection.getDocuments()
+        return snapshot.documents.compactMap { try? $0.data(as: WorkoutPreset.self) }
+    }
+
+    func savePreset(_ preset: WorkoutPreset) async throws {
+        let data = try Firestore.Encoder().encode(preset)
+        try await presetsCollection.document(preset.id.uuidString).setData(data)
+    }
+
+    func deletePreset(_ preset: WorkoutPreset) async throws {
+        try await presetsCollection.document(preset.id.uuidString).delete()
     }
 
     // MARK: First upload

@@ -4,17 +4,17 @@ import SwiftUI
 /// "Plan a workout" form.
 struct PlanWorkoutView: View {
     @StateObject private var viewModel: PlanWorkoutViewModel
+    @ObservedObject var schedule: WeeklyScheduleViewModel
     @State private var showLibrary = false
+    @State private var showPresets = false
     @FocusState private var focusedField: Field?
     @Environment(\.dismiss) private var dismiss
 
-    let onSave: (PlannedWorkout) -> Void
-
     private enum Field { case name, duration }
 
-    init(preselectedDay: Weekday? = nil, onSave: @escaping (PlannedWorkout) -> Void) {
+    init(schedule: WeeklyScheduleViewModel, preselectedDay: Weekday? = nil) {
         _viewModel = StateObject(wrappedValue: PlanWorkoutViewModel(preselectedDay: preselectedDay))
-        self.onSave = onSave
+        self.schedule = schedule
     }
 
     var body: some View {
@@ -22,11 +22,13 @@ struct PlanWorkoutView: View {
             VStack(alignment: .leading, spacing: 20) {
                 WSBackHeader(title: "Plan a workout")
 
+                presetPicker
                 nameField
                 dayAndTime
                 typeChips
                 durationField
                 remindMeRow
+                saveAsPresetRow
                 exercisesSection
             }
             .padding(.horizontal, 20)
@@ -48,6 +50,75 @@ struct PlanWorkoutView: View {
                 viewModel.applyLibrarySelection(selection)
             }
         }
+        .navigationDestination(isPresented: $showPresets) {
+            WorkoutPresetsView(schedule: schedule) { preset in
+                viewModel.apply(preset)
+            }
+        }
+    }
+
+    // MARK: Presets
+
+    /// Chips to fill the form from a saved preset in one tap.
+    private var presetPicker: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                WSSectionLabel("START FROM A PRESET")
+                Spacer()
+                Button(schedule.presets.isEmpty ? "What's this?" : "Manage") {
+                    focusedField = nil
+                    showPresets = true
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(WSTheme.brandPrimary)
+            }
+
+            if schedule.presets.isEmpty {
+                Text("No presets yet. Tick \"Save as preset\" below to keep this workout for next time.")
+                    .font(.caption)
+                    .foregroundStyle(WSTheme.textSecondary)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(schedule.presets) { preset in
+                            WSFilterChip(title: preset.name,
+                                         isSelected: viewModel.appliedPresetID == preset.id) {
+                                viewModel.apply(preset)
+                            }
+                        }
+                    }
+                    .padding(.vertical, 1)
+                }
+            }
+        }
+    }
+
+    private var saveAsPresetRow: some View {
+        let existing = schedule.preset(named: viewModel.name)
+
+        return Button {
+            viewModel.saveAsPreset.toggle()
+        } label: {
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Save as preset")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(WSTheme.textPrimary)
+                    Text(existing == nil
+                         ? "Reuse this workout when you plan again"
+                         : "Updates your preset \"\(existing?.name ?? "")\"")
+                        .font(.caption)
+                        .foregroundStyle(WSTheme.textSecondary)
+                }
+                Spacer()
+                Image(systemName: viewModel.saveAsPreset ? "checkmark.square.fill" : "square")
+                    .font(.title2)
+                    .foregroundStyle(WSTheme.brandPrimary)
+            }
+            .wsCard(padding: 14)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(viewModel.saveAsPreset ? .isSelected : [])
     }
 
     // MARK: Fields
@@ -199,7 +270,10 @@ struct PlanWorkoutView: View {
 
             Button("Save to schedule") {
                 guard let workout = viewModel.makeWorkout() else { return }
-                onSave(workout)
+                schedule.add(workout)
+                if viewModel.saveAsPreset {
+                    schedule.savePreset(from: workout)
+                }
                 dismiss()
             }
             .buttonStyle(WSPrimaryButtonStyle())
@@ -266,6 +340,6 @@ struct PlannedExerciseEditorRow: View {
 
 #Preview {
     NavigationStack {
-        PlanWorkoutView(preselectedDay: .monday) { _ in }
+        PlanWorkoutView(schedule: WeeklyScheduleViewModel(useCloud: false), preselectedDay: .monday)
     }
 }

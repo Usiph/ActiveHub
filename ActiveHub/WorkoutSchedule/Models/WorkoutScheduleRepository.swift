@@ -11,6 +11,10 @@ protocol WorkoutScheduleRepository {
     func loadSessions() async throws -> [WorkoutSession]
     func saveSession(_ session: WorkoutSession) async throws
     func deleteSession(_ session: WorkoutSession) async throws
+
+    func loadPresets() async throws -> [WorkoutPreset]
+    func savePreset(_ preset: WorkoutPreset) async throws
+    func deletePreset(_ preset: WorkoutPreset) async throws
 }
 
 /// Saves the plan and sessions on the device as JSON in UserDefaults.
@@ -19,6 +23,7 @@ final class LocalWorkoutScheduleRepository: WorkoutScheduleRepository {
     private let defaults: UserDefaults
     private let workoutsKey = "workoutSchedule.plannedWorkouts.v1"
     private let sessionsKey = "workoutSchedule.sessions.v1"
+    private let presetsKey = "workoutSchedule.presets.v1"
 
     init(defaults: UserDefaults? = nil) {
         self.defaults = defaults ?? .standard
@@ -86,7 +91,35 @@ final class LocalWorkoutScheduleRepository: WorkoutScheduleRepository {
         writeSessions(all)
     }
 
+    // MARK: Presets
+
+    func loadPresets() async throws -> [WorkoutPreset] {
+        guard let data = defaults.data(forKey: presetsKey) else { return [] }
+        return (try? JSONDecoder().decode([WorkoutPreset].self, from: data)) ?? []
+    }
+
+    func savePreset(_ preset: WorkoutPreset) async throws {
+        var all = try await loadPresets()
+        if let index = all.firstIndex(where: { $0.id == preset.id }) {
+            all[index] = preset
+        } else {
+            all.append(preset)
+        }
+        writePresets(all)
+    }
+
+    func deletePreset(_ preset: WorkoutPreset) async throws {
+        var all = try await loadPresets()
+        all.removeAll { $0.id == preset.id }
+        writePresets(all)
+    }
+
     // MARK: Writing
+
+    private func writePresets(_ presets: [WorkoutPreset]) {
+        guard let data = try? JSONEncoder().encode(presets) else { return }
+        defaults.set(data, forKey: presetsKey)
+    }
 
     private func writeWorkouts(_ workouts: [PlannedWorkout]) {
         guard let data = try? JSONEncoder().encode(workouts) else { return }

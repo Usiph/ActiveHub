@@ -11,6 +11,7 @@ struct PlannedWorkoutDetailView: View {
 
     @State private var confirmDelete = false
     @State private var showOnlyTodayAlert = false
+    @State private var savedPresetName: String?
     @Environment(\.dismiss) private var dismiss
 
     init(viewModel: WeeklyScheduleViewModel,
@@ -74,9 +75,19 @@ struct PlannedWorkoutDetailView: View {
                 }
                 .wsCard(padding: 0)
 
-                Text("Exercises")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(WSTheme.brandPrimary)
+                HStack {
+                    Text("Exercises")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(WSTheme.brandPrimary)
+                    Spacer()
+                    Button {
+                        savedPresetName = viewModel.savePreset(from: workout).name
+                    } label: {
+                        Label("Save as preset", systemImage: "bookmark")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(WSTheme.brandPrimary)
+                    }
+                }
 
                 if workout.exercises.isEmpty {
                     Text("No exercises added to this workout.")
@@ -139,6 +150,13 @@ struct PlannedWorkoutDetailView: View {
             .padding(.top, 10)
             .padding(.bottom, 8)
             .background(WSTheme.screenBackground)
+        }
+        .alert("Saved as a preset",
+               isPresented: Binding(get: { savedPresetName != nil },
+                                    set: { if !$0 { savedPresetName = nil } })) {
+            Button("OK", role: .cancel) { savedPresetName = nil }
+        } message: {
+            Text("You can pick \"\(savedPresetName ?? "")\" next time you plan a workout.")
         }
         .alert("You can only start today's workouts!", isPresented: $showOnlyTodayAlert) {
             Button("Close", role: .cancel) {}

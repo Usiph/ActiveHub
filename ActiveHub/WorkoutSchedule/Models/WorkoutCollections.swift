@@ -5,4 +5,5 @@ import Foundation
 enum WorkoutCollections {
     static let plannedWorkouts = "plannedWorkouts"   // users/uid/plannedWorkouts/workoutId: the weekly plan
     static let workoutSessions = "workoutSessions"   // users/uid/workoutSessions/sessionId: finished workouts
+    static let workoutPresets = "workoutPresets"     // users/uid/workoutPresets/presetId: saved workout presets
 }

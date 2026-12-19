@@ -2,7 +2,7 @@ import Charts
 import Combine
 import SwiftUI
 
-/// Past sessions with filter chips and a weekly bar chart.
+/// Past sessions with type chips, a week picker and a weekly bar chart.
 struct WorkoutHistoryView: View {
     @ObservedObject var viewModel: WeeklyScheduleViewModel
     @StateObject private var history = WorkoutHistoryViewModel()
@@ -29,14 +29,18 @@ struct WorkoutHistoryView: View {
                     }
                 }
 
+                weekPicker(summary: history.summary(of: sessions))
+
                 weeklyChart(weeks)
 
-                Text("Recent sessions")
+                Text(history.selectedWeekStart == nil ? "Recent sessions" : "Sessions this week")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(WSTheme.brandPrimary)
 
                 if sessions.isEmpty {
-                    Text("No sessions yet. Finish a workout and it will show up here.")
+                    Text(history.selectedWeekStart == nil
+                         ? "No sessions yet. Finish a workout and it will show up here."
+                         : "No sessions in this week.")
                         .font(.footnote)
                         .foregroundStyle(WSTheme.textSecondary)
                         .wsCard()
@@ -63,10 +67,96 @@ struct WorkoutHistoryView: View {
         .background(WSTheme.screenBackground.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .hidesTabBar()
+        .animation(.easeInOut(duration: 0.2), value: history.selectedWeekStart)
     }
+
+    // MARK: Week picker
+
+    private func weekPicker(summary: HistorySummary) -> some View {
+        let today = viewModel.today
+        let canGoNext = history.canShowNextWeek(today: today)
+
+        return VStack(spacing: 12) {
+            HStack {
+                Button {
+                    history.showPreviousWeek(today: today)
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(WSTheme.brandPrimary)
+                        .frame(width: 36, height: 36)
+                        .background(WSTheme.tint, in: Circle())
+                }
+                .accessibilityLabel("Previous week")
+
+                Spacer()
+
+                VStack(spacing: 2) {
+                    Text(history.weekTitle(today: today))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(WSTheme.textPrimary)
+                    if let start = history.selectedWeekStart {
+                        Text(history.weekRangeText(start))
+                            .font(.caption)
+                            .foregroundStyle(WSTheme.textSecondary)
+                    } else {
+                        Text("Tap the arrows or a bar to pick a week")
+                            .font(.caption)
+                            .foregroundStyle(WSTheme.textSecondary)
+                    }
+                }
+
+                Spacer()
+
+                Button {
+                    history.showNextWeek(today: today)
+                } label: {
+                    Image(systemName: "chevron.right")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(canGoNext ? WSTheme.brandPrimary : WSTheme.textSecondary.opacity(0.4))
+                        .frame(width: 36, height: 36)
+                        .background(canGoNext ? WSTheme.tint : WSTheme.screenBackground, in: Circle())
+                }
+                .disabled(!canGoNext)
+                .accessibilityLabel("Next week")
+            }
+
+            HStack(spacing: 10) {
+                summaryItem("\(summary.workouts)", summary.workouts == 1 ? "workout" : "workouts")
+                summaryItem("\(summary.minutes)", "minutes")
+                summaryItem("\(summary.calories)", "kcal")
+            }
+
+            if history.selectedWeekStart != nil {
+                Button("Show all weeks") {
+                    history.showAllWeeks()
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(WSTheme.brandPrimary)
+            }
+        }
+        .wsCard(padding: 14)
+    }
+
+    private func summaryItem(_ value: String, _ label: String) -> some View {
+        VStack(spacing: 2) {
+            Text(value)
+                .font(.headline.monospacedDigit())
+                .foregroundStyle(WSTheme.textPrimary)
+            Text(label)
+                .font(.caption)
+                .foregroundStyle(WSTheme.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .background(WSTheme.screenBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+    }
+
+    // MARK: Chart
 
     private func weeklyChart(_ weeks: [WeekCount]) -> some View {
         let highest = weeks.map { $0.count }.max() ?? 0
+        let selected = history.selectedWeekStart
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -74,7 +164,7 @@ struct WorkoutHistoryView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(WSTheme.textPrimary)
                 Spacer()
-                Text("This week: \(weeks.last?.count ?? 0)")
+                Text("Tap a bar")
                     .font(.caption)
                     .foregroundStyle(WSTheme.textSecondary)
             }
@@ -85,7 +175,9 @@ struct WorkoutHistoryView: View {
                     y: .value("Workouts", week.count),
                     width: .ratio(0.5)
                 )
-                .foregroundStyle(WSTheme.brandPrimary)
+                .foregroundStyle(selected == nil || selected == week.weekStart
+                                 ? WSTheme.brandPrimary
+                                 : WSTheme.brandPrimary.opacity(0.3))
                 .cornerRadius(6)
                 .annotation(position: .top) {
                     Text("\(week.count)")
@@ -95,7 +187,22 @@ struct WorkoutHistoryView: View {
             }
             .chartYAxis(.hidden)
             .chartYScale(domain: 0...max(3, highest + 1))
+            .chartOverlay { proxy in
+                GeometryReader { geometry in
+                    Rectangle()
+                        .fill(Color.clear)
+                        .contentShape(Rectangle())
+                        .onTapGesture { location in
+                            guard let plotFrame = proxy.plotFrame else { return }
+                            let x = location.x - geometry[plotFrame].origin.x
+                            guard let label: String = proxy.value(atX: x),
+                                  let week = weeks.first(where: { $0.label == label }) else { return }
+                            history.toggleWeek(week.weekStart)
+                        }
+                }
+            }
             .frame(height: 160)
+            .accessibilityHint("Tap a bar to show that week's sessions")
         }
         .wsCard()
     }

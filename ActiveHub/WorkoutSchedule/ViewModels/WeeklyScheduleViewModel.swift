@@ -24,6 +24,8 @@ enum DayStatus {
 final class WeeklyScheduleViewModel: ObservableObject {
     @Published private(set) var workouts: [PlannedWorkout] = []
     @Published private(set) var sessions: [WorkoutSession] = []
+    /// Saved workout presets, sorted by name.
+    @Published private(set) var presets: [WorkoutPreset] = []
     @Published private(set) var today: Date
     @Published var selectedDate: Date
 
@@ -68,6 +70,7 @@ final class WeeklyScheduleViewModel: ObservableObject {
                 try await uploadPhoneDataIfFirstTime(to: cloud)
                 workouts = try await cloud.loadWorkouts()
                 sessions = try await cloud.loadSessions()
+                presets = Self.sortedByName(try await cloud.loadPresets())
                 repository = cloud
                 isUsingCloud = true
                 return
@@ -78,6 +81,7 @@ final class WeeklyScheduleViewModel: ObservableObject {
 
         workouts = (try? await localRepository.loadWorkouts()) ?? []
         sessions = (try? await localRepository.loadSessions()) ?? []
+        presets = Self.sortedByName((try? await localRepository.loadPresets()) ?? [])
     }
 
     /// The first time an account connects, its Firestore plan is empty. Upload what this
@@ -208,5 +212,50 @@ final class WeeklyScheduleViewModel: ObservableObject {
     func deleteSession(_ session: WorkoutSession) {
         sessions.removeAll { $0.id == session.id }
         persist { try await $0.deleteSession(session) }
+    }
+
+    // MARK: Presets
+
+    /// The preset with this name (ignoring case and spaces), if there is one.
+    func preset(named name: String) -> WorkoutPreset? {
+        let wanted = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return presets.first { $0.name.caseInsensitiveCompare(wanted) == .orderedSame }
+    }
+
+    /// Adds a new preset, or replaces the one with the same id.
+    func savePreset(_ preset: WorkoutPreset) {
+        if let index = presets.firstIndex(where: { $0.id == preset.id }) {
+            presets[index] = preset
+        } else {
+            presets.append(preset)
+        }
+        presets = Self.sortedByName(presets)
+        persist { try await $0.savePreset(preset) }
+    }
+
+    /// Saves a planned workout as a preset. A preset with the same name is updated
+    /// instead of making a second copy.
+    @discardableResult
+    func savePreset(from workout: PlannedWorkout) -> WorkoutPreset {
+        let existing = preset(named: workout.name)
+        let preset = WorkoutPreset(
+            id: existing?.id ?? UUID(),
+            name: workout.name,
+            type: workout.type,
+            durationMinutes: workout.durationMinutes,
+            exercises: workout.exercises,
+            createdAt: existing?.createdAt ?? Date()
+        )
+        savePreset(preset)
+        return preset
+    }
+
+    func deletePreset(_ preset: WorkoutPreset) {
+        presets.removeAll { $0.id == preset.id }
+        persist { try await $0.deletePreset(preset) }
+    }
+
+    private static func sortedByName(_ presets: [WorkoutPreset]) -> [WorkoutPreset] {
+        presets.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
 }

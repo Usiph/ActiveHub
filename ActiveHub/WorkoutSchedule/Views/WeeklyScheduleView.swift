@@ -193,9 +193,7 @@ struct WeeklyScheduleView: View {
     private func destination(for route: ScheduleRoute) -> some View {
         switch route {
         case .planWorkout(let day):
-            PlanWorkoutView(preselectedDay: day) { workout in
-                viewModel.add(workout)
-            }
+            PlanWorkoutView(schedule: viewModel, preselectedDay: day)
 
         case .workoutDetail(let id):
             PlannedWorkoutDetailView(

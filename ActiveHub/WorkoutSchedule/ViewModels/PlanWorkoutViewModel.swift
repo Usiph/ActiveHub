@@ -12,6 +12,9 @@ final class PlanWorkoutViewModel: ObservableObject {
     @Published var durationText = "40"
     @Published var remindMe = true
     @Published var exercises: [PlannedExercise] = []
+    @Published var saveAsPreset = false
+    /// The preset the form was last filled from, so its chip shows as selected.
+    @Published private(set) var appliedPresetID: UUID?
 
     let hours = Array(0..<24)
 
@@ -47,6 +50,18 @@ final class PlanWorkoutViewModel: ObservableObject {
         guard canSave, let weekday, let hour, let duration = durationMinutes else { return nil }
         return PlannedWorkout(name: trimmedName, weekday: weekday, hour: hour, type: type,
                               durationMinutes: duration, remindMe: remindMe, exercises: exercises)
+    }
+
+    // MARK: Presets
+
+    /// Fills the name, type, duration and exercises from a preset.
+    /// The day and time stay as they are, because a preset can go on any day.
+    func apply(_ preset: WorkoutPreset) {
+        name = preset.name
+        type = preset.type
+        durationText = String(preset.durationMinutes)
+        exercises = preset.freshExercises()
+        appliedPresetID = preset.id
     }
 
     // MARK: Exercises
