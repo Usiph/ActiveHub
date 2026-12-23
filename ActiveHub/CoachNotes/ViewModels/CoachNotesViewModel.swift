@@ -5,16 +5,12 @@ import FirebaseAuth
 
 @Observable
 final class CoachNotesViewModel {
-
     private let service = CoachNotesService()
-
-    // MARK: - Data
 
     var notes: [CoachNote] = []
     var isLoading = false
+    var isSaving = false
     var errorMessage: String?
-
-    // MARK: - Clients
 
     var clients: [String] {
         Array(Set(notes.map { $0.memberID }))
@@ -28,20 +24,18 @@ final class CoachNotesViewModel {
         notes.filter { !$0.isRead }.count
     }
 
-    // MARK: - Notes
-
     func notes(for memberID: String) -> [CoachNote] {
-        notes
-            .filter { $0.memberID == memberID }
+        notes.filter { $0.memberID == memberID }
             .sorted { $0.createdAt > $1.createdAt }
     }
 
-    func loadNotes(for memberID: String) async {
+    func loadNotes(for coachID: String) async {
         isLoading = true
         errorMessage = nil
 
         do {
-            notes = try await service.getNotes(for: memberID)
+            notes = try await service.getNotes(forCoach: coachID)
+                .sorted { $0.createdAt > $1.createdAt }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -49,16 +43,21 @@ final class CoachNotesViewModel {
         isLoading = false
     }
 
-    // MARK: - Actions
-
-    func addNote(memberID: String,
-                 memberName: String,
-                 type: CoachNoteType,
-                 message: String,
-                 isPublicTip: Bool) {
+    @discardableResult
+    func addNote(
+        memberID: String,
+        memberName: String,
+        type: CoachNoteType,
+        message: String,
+        isPublicTip: Bool
+    ) async -> Bool {
+        guard let coachID = Auth.auth().currentUser?.uid else {
+            errorMessage = "You must be signed in to create a note."
+            return false
+        }
 
         let note = CoachNote(
-            coachID: Auth.auth().currentUser?.uid ?? "demo-user",
+            coachID: coachID,
             memberID: memberID,
             memberName: memberName,
             type: type,
@@ -68,13 +67,38 @@ final class CoachNotesViewModel {
             createdAt: Date()
         )
 
-        Task {
-            do {
-                try await service.addNote(note)
-                notes.append(note)
-            } catch {
-                errorMessage = error.localizedDescription
-            }
+        isSaving = true
+        errorMessage = nil
+
+        do {
+            try await service.addNote(note)
+            notes.insert(note, at: 0)
+            isSaving = false
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            isSaving = false
+            return false
+        }
+    }
+
+    func editNote(_ updatedNote: CoachNote) async -> Bool {
+        guard let index = notes.firstIndex(where: { $0.id == updatedNote.id }) else {
+            return false
+        }
+
+        isSaving = true
+        errorMessage = nil
+
+        do {
+            try await service.updateNote(updatedNote)
+            notes[index] = updatedNote
+            isSaving = false
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            isSaving = false
+            return false
         }
     }
 
@@ -85,11 +109,11 @@ final class CoachNotesViewModel {
 
         var updatedNote = note
         updatedNote.isRead = true
-        notes[index] = updatedNote
 
         Task {
             do {
                 try await service.updateNote(updatedNote)
+                notes[index] = updatedNote
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -104,11 +128,11 @@ final class CoachNotesViewModel {
         var updatedNote = note
         updatedNote.replyMessage = reply
         updatedNote.repliedAt = Date()
-        notes[index] = updatedNote
 
         Task {
             do {
                 try await service.updateNote(updatedNote)
+                notes[index] = updatedNote
             } catch {
                 errorMessage = error.localizedDescription
             }

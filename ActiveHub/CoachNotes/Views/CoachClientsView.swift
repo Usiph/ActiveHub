@@ -89,7 +89,7 @@ struct CoachClientsView: View {
 
                 }
                 .padding(Theme.screenPadding)
-                .formWidth()
+                .frame(maxWidth: 700)
             }
             .background(Theme.bgScreen)
             .navigationTitle("Clients")

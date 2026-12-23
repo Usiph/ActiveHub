@@ -126,7 +126,7 @@ struct AddClientView: View {
                 }
             }
             .padding(Theme.screenPadding)
-            .formWidth()
+            .frame(maxWidth: 700)
         }
         .background(Theme.bgScreen)
         .navigationTitle("Add Client")
