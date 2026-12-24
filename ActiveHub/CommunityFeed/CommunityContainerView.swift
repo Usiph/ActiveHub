@@ -20,6 +20,8 @@ enum CommunitySection: String, CaseIterable, Identifiable {
 struct CommunityContainerView: View {
     @State private var section: CommunitySection = .feed
     @State private var feedIsEmpty = false
+    // one friends model for the Feed and Friends sections, so the pending-requests badge stays right
+    @State private var friendsViewModel = FriendsViewModel()
 
     var body: some View {
         VStack(spacing: 0) {
@@ -40,7 +42,8 @@ struct CommunityContainerView: View {
 
             switch section {
             case .feed:
-                CommunityFeedView(onBrowseGroups: { section = .groups },
+                CommunityFeedView(friendsViewModel: friendsViewModel,
+                                  onBrowseGroups: { section = .groups },
                                   onEmptyChange: { feedIsEmpty = $0 })   // Feature 8
             case .groups:
                 GroupsView()   // Feature 8
@@ -49,12 +52,13 @@ struct CommunityContainerView: View {
                 PlaceholderScreen(title: "Challenges", owner: "Feature 7",
                                   systemImage: "trophy")
             case .friends:
-                FriendsView()   // Feature 8
+                FriendsView(viewModel: friendsViewModel)   // Feature 8
             }
         }
         .background(Theme.bgScreen)
         .navigationTitle("Community")
         .navigationBarTitleDisplayMode(.inline)
+        .task { await friendsViewModel.load() }
     }
 
     // the title under the top bar changes with the section, as in the Figma frames
@@ -82,11 +86,22 @@ struct CommunityContainerView: View {
                     Button {
                         section = item
                     } label: {
-                        Text(item.rawValue)
+                        HStack(spacing: 6) {
+                            Text(item.rawValue)
+                            // number of friend requests waiting for an answer
+                            if item == .friends && !friendsViewModel.incoming.isEmpty {
+                                Text("\(friendsViewModel.incoming.count)")
+                                    .font(.caption2.weight(.bold))
+                                    .foregroundStyle(Theme.textInverse)
+                                    .frame(minWidth: 18, minHeight: 18)
+                                    .background(Theme.brandAccent, in: .circle)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(selected ? Theme.brandOnTint : Theme.textSecondary)
                             .padding(.horizontal, 14)
-                            .frame(minHeight: 36)
+                            .frame(minHeight: 44)
                             .background(selected ? Theme.brandTint : Theme.bgCard, in: .rect(cornerRadius: 10))
                             .overlay(
                                 RoundedRectangle(cornerRadius: 10)
@@ -95,10 +110,12 @@ struct CommunityContainerView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityLabel(item == .friends && !friendsViewModel.incoming.isEmpty
+                                        ? "Friends, \(friendsViewModel.incoming.count) pending requests" : item.rawValue)
                 }
             }
             .padding(.horizontal, Theme.screenPadding)
-            .padding(.vertical, 10)
+            .padding(.vertical, 6)
         }
     }
 }

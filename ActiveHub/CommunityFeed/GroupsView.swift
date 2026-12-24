@@ -10,9 +10,19 @@ import SwiftUI
 // no NavigationStack here, the tab that opens CommunityContainerView already has one
 struct GroupsView: View {
     @State private var viewModel: GroupsViewModel
+    @State private var searchText = ""
 
     init(viewModel: GroupsViewModel = GroupsViewModel()) {
         _viewModel = State(initialValue: viewModel)
+    }
+
+    // the interest chip and the search box work together
+    private var shownGroups: [CommunityGroup] {
+        let query = searchText.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return viewModel.visibleDiscover }
+        return viewModel.visibleDiscover.filter {
+            $0.name.localizedCaseInsensitiveContains(query) || ($0.about ?? "").localizedCaseInsensitiveContains(query)
+        }
     }
 
     var body: some View {
@@ -29,6 +39,30 @@ struct GroupsView: View {
                 }
             }
 
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Theme.textSecondary)
+                    .accessibilityHidden(true)
+                TextField("Search groups", text: $searchText)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .foregroundStyle(Theme.textPrimary)
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(Theme.textSecondary)
+                            .frame(width: 44, height: 44)
+                    }
+                    .accessibilityLabel("Clear search")
+                }
+            }
+            .padding(.leading, 14)
+            .frame(minHeight: 44)
+            .background(Theme.bgCard, in: .rect(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+
             SectionLabel("Popular interests")
             interestChips
 
@@ -36,17 +70,19 @@ struct GroupsView: View {
                 ProgressView()
                     .frame(maxWidth: .infinity)
                     .padding(.top, 24)
-            } else if viewModel.visibleDiscover.isEmpty {
-                Text(viewModel.selectedInterest == "All"
-                     ? "No public groups to join yet. Create the first one!"
-                     : "No \(viewModel.selectedInterest) groups to join yet.")
+            } else if shownGroups.isEmpty {
+                Text(!searchText.isEmpty
+                     ? "No groups match “\(searchText.trimmingCharacters(in: .whitespaces))”."
+                     : viewModel.selectedInterest == "All"
+                        ? "No public groups to join yet. Create the first one!"
+                        : "No \(viewModel.selectedInterest) groups to join yet.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .cardStyle()
             }
 
-            ForEach(viewModel.visibleDiscover) { group in
+            ForEach(shownGroups) { group in
                 discoverCard(group)
             }
 
@@ -79,7 +115,7 @@ struct GroupsView: View {
                             .font(.footnote.weight(.medium))
                             .foregroundStyle(selected ? Theme.brandOnTint : Theme.textSecondary)
                             .padding(.horizontal, 14)
-                            .frame(minHeight: 36)
+                            .frame(minHeight: 44)
                             .background(selected ? Theme.brandTint : Theme.bgCard, in: .capsule)
                             .overlay(Capsule().stroke(selected ? Color.clear : Theme.border))
                     }

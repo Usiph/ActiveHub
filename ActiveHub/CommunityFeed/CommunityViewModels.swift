@@ -15,6 +15,7 @@ import UIKit
 final class FeedViewModel {
     var posts: [Post] = []
     var storyFriends: [CommunityMember] = []   // the "Friends today" row
+    var friendSince: [String: Date] = [:]      // friend id -> date the friendship started
     var myGroups: [CommunityGroup] = []        // groups I am a member of
     var sharesWithFriends = true               // my "share with friends" privacy setting
     var isLoading = false
@@ -24,6 +25,11 @@ final class FeedViewModel {
     private let service = CommunityService.shared
 
     var myId: String? { service.uid }
+
+    // a friend of the "Friends today" row, with the date the friendship started
+    func entry(for member: CommunityMember) -> FriendEntry {
+        FriendEntry(member: member, since: friendSince[member.id] ?? Date())
+    }
 
     // The organizer of a group can remove any post in that group
     func canModerate(_ post: Post) -> Bool {
@@ -42,18 +48,22 @@ final class FeedViewModel {
                 $0.userIds.first { $0 != me } ?? ""
             }
             var friendIds: [String] = []
+            var since: [String: Date] = [:]
             for (friendId, records) in friendshipsByFriend {
                 guard !friendId.isEmpty,
                       records.allSatisfy({ $0.status == "accepted" }) else { continue }
                 friendIds.append(friendId)
+                since[friendId] = records.first?.createdAt
             }
+            friendSince = since
             let friends = try await service.fetchMembers(ids: Array(Set(friendIds)))
             // only members who turned sharing on appear in feeds
             let visible = friends.filter { $0.sharesWithFriends }
             storyFriends = visible
             myGroups = try await service.fetchMyGroups()
             posts = try await service.fetchFeed(authorIds: visible.map { $0.id },
-                                                groupIds: myGroups.compactMap { $0.id })
+                                                groupIds: myGroups.compactMap { $0.id },
+                                                knownMembers: visible)
             hasLoaded = true
             errorText = nil
         } catch {
@@ -186,6 +196,8 @@ final class FriendsViewModel {
     var searchInput = ""
     var searchResult: CommunityMember?
     var searchMessage: String?
+    var isSearching = false
+    var isSending = false
 
     private let service = CommunityService.shared
 
@@ -224,14 +236,23 @@ final class FriendsViewModel {
         }
     }
 
+    // "48291", "ah48291" and "ah-48291" all mean AH-48291
+    static func normalizedCode(_ text: String) -> String {
+        let cleaned = text.uppercased().filter { $0.isLetter || $0.isNumber }
+        if cleaned.hasPrefix("AH") { return "AH-" + cleaned.dropFirst(2) }
+        return cleaned.isEmpty ? "" : "AH-" + cleaned
+    }
+
     // Search button: look the code up, the Add button sends the request
     func search() async {
-        let code = searchInput.trimmingCharacters(in: .whitespaces)
+        let code = Self.normalizedCode(searchInput)
         guard !code.isEmpty else {
             searchResult = nil
             searchMessage = "Enter a friend code."
             return
         }
+        isSearching = true
+        defer { isSearching = false }
         do {
             if let member = try await service.findMember(byCode: code) {
                 if member.id == service.uid {
@@ -252,7 +273,9 @@ final class FriendsViewModel {
     }
 
     func sendRequestToResult() async {
-        guard let member = searchResult else { return }
+        guard let member = searchResult, !isSending else { return }
+        isSending = true
+        defer { isSending = false }
         do {
             try await service.sendFriendRequest(to: member)
             searchMessage = "Request sent to \(member.name)."
@@ -264,31 +287,96 @@ final class FriendsViewModel {
         }
     }
 
-    func accept(_ request: FriendRequest) async {
+    // The next four return true when they worked, so the screen can show the result screen
+    @discardableResult
+    func accept(_ request: FriendRequest) async -> Bool {
         do {
             try await service.acceptRequest(request.friendship)
             await load()
+            return true
         } catch {
             errorText = error.localizedDescription
+            return false
         }
     }
 
     // decline a request, cancel a sent request, or remove a friend
-    func remove(_ member: CommunityMember) async {
+    @discardableResult
+    func remove(_ member: CommunityMember) async -> Bool {
         do {
             try await service.deleteFriendship(with: member.id)
             await load()
+            return true
+        } catch {
+            errorText = error.localizedDescription
+            return false
+        }
+    }
+
+    @discardableResult
+    func block(_ member: CommunityMember) async -> Bool {
+        do {
+            try await service.block(member.id)
+            await load()
+            return true
+        } catch {
+            errorText = error.localizedDescription
+            return false
+        }
+    }
+}
+
+// MARK: - A friend's posts ("View community feed" on their profile)
+
+@Observable
+final class FriendFeedViewModel {
+    var posts: [Post] = []
+    var isLoading = false
+    var hasLoaded = false
+    var errorText: String?
+
+    let member: CommunityMember
+    private let service = CommunityService.shared
+
+    init(member: CommunityMember) {
+        self.member = member
+    }
+
+    var myId: String? { service.uid }
+
+    func load() async {
+        guard service.uid != nil, !isLoading else { return }
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            // a friend who turned sharing off shows nothing
+            if member.sharesWithFriends {
+                posts = try await service.fetchFriendPosts(authorId: member.id)
+            } else {
+                posts = []
+            }
+            hasLoaded = true
+            errorText = nil
         } catch {
             errorText = error.localizedDescription
         }
     }
 
-    func block(_ member: CommunityMember) async {
+    func toggleLike(_ post: Post) async {
+        guard let me = myId, let id = post.id,
+              let index = posts.firstIndex(where: { $0.id == id }) else { return }
+        let liked = !post.likedBy.contains(me)
+        if liked {
+            posts[index].likedBy.append(me)
+        } else {
+            posts[index].likedBy.removeAll { $0 == me }
+        }
         do {
-            try await service.block(member.id)
-            await load()
+            try await service.setLike(postId: id, liked: liked)
         } catch {
             errorText = error.localizedDescription
+            isLoading = false
+            await load()
         }
     }
 }
@@ -363,6 +451,7 @@ final class GroupDetailViewModel {
     var group: CommunityGroup?
     var members: [CommunityMember] = []
     var posts: [Post] = []
+    var events: [GroupEvent] = []           // upcoming events, soonest first
     var isLoading = false
     var hasLoaded = false
     var errorText: String?
@@ -378,6 +467,12 @@ final class GroupDetailViewModel {
     var isMember: Bool { group?.isMember(myId) ?? false }
     var isOwner: Bool { group?.isOwner(myId) ?? false }
     var isBanned: Bool { group?.isBanned(myId) ?? false }
+    var nextEvent: GroupEvent? { events.first }
+
+    // the organizer and the person who planned an event can delete it
+    func canDelete(_ event: GroupEvent) -> Bool {
+        isOwner || event.createdBy == myId
+    }
 
     func load() async {
         guard service.uid != nil, !isLoading else { return }
@@ -398,10 +493,12 @@ final class GroupDetailViewModel {
                         if rhs.id == fresh.ownerId { return false }
                         return lhs.name < rhs.name
                     }
-                posts = try await service.fetchGroupPosts(groupId: groupId)
+                posts = try await service.fetchGroupPosts(groupId: groupId, knownMembers: all)
+                events = try await service.fetchEvents(groupId: groupId)
             } else {
                 members = []
                 posts = []
+                events = []
             }
             hasLoaded = true
             errorText = nil
@@ -492,6 +589,65 @@ final class GroupDetailViewModel {
             await load()
         } catch {
             errorText = error.localizedDescription
+        }
+    }
+
+    // MARK: - Events
+
+    // Join or leave an event. Returns the updated event when the person is now going.
+    @discardableResult
+    func setGoing(_ event: GroupEvent, going: Bool) async -> GroupEvent? {
+        guard let id = event.id, let me = myId,
+              let index = events.firstIndex(where: { $0.id == id }) else { return nil }
+        let before = events[index]
+        // change the screen first, then save
+        if going {
+            if !events[index].attendeeIds.contains(me) { events[index].attendeeIds.append(me) }
+        } else {
+            events[index].attendeeIds.removeAll { $0 == me }
+        }
+        do {
+            try await service.setGoing(eventId: id, going: going)
+            return going ? events[index] : nil
+        } catch {
+            events[index] = before
+            errorText = error.localizedDescription
+            return nil
+        }
+    }
+
+    func createEvent(title: String, startsAt: Date, place: String) async -> Bool {
+        guard let group else { return false }
+        do {
+            let event = try await service.createEvent(group: group, title: title, startsAt: startsAt, place: place)
+            events.append(event)
+            events.sort { $0.startsAt < $1.startsAt }
+            return true
+        } catch {
+            errorText = error.localizedDescription
+            return false
+        }
+    }
+
+    func deleteEvent(_ event: GroupEvent) async {
+        guard let id = event.id else { return }
+        do {
+            try await service.deleteEvent(id: id)
+            events.removeAll { $0.id == id }
+        } catch {
+            errorText = error.localizedDescription
+        }
+    }
+
+    // true when the group was deleted, so the screen can close
+    func deleteGroup() async -> Bool {
+        guard let group else { return false }
+        do {
+            try await service.deleteGroup(group)
+            return true
+        } catch {
+            errorText = error.localizedDescription
+            return false
         }
     }
 }

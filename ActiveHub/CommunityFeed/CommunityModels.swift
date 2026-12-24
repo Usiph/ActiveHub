@@ -16,11 +16,12 @@ extension Collections {
     static let blocks = "blocks"                // blocks/blockerUid_blockedUid
     static let reports = "reports"              // reports/id, read by the admin (Feature 10)
     static let groups = "groups"                // groups/id
+    static let groupEvents = "groupEvents"      // groupEvents/id, one event of a group
 }
 
 // The part of another member's users/uid document that the community needs.
 // Built from the data dictionary, the same way AppUser is.
-struct CommunityMember: Identifiable {
+struct CommunityMember: Identifiable, Hashable {
     let id: String
     var name: String
     var userCode: String?
@@ -56,7 +57,7 @@ struct Friendship: Identifiable, Codable {
 }
 
 // A friend together with the date the friendship started
-struct FriendEntry: Identifiable {
+struct FriendEntry: Identifiable, Hashable {
     let member: CommunityMember
     let since: Date
     var id: String { member.id }
@@ -85,7 +86,10 @@ struct Post: Identifiable, Codable {
     var photoUrl: String?
     var attachmentType: String?     // "workout", "badge", "milestone" or "coachTip". Features 3, 5 and 9 can fill these in
     var attachmentTitle: String?    // optional title for the attachment box, for example "7-day streak"
-    var attachmentDetail: String?   // optional second line, for example "5,240 of 7,500 steps"
+    var attachmentDetail: String?   // optional second line, for example "Leg day, 45 minutes"
+    var attachmentValue: Double?    // with attachmentGoal and attachmentUnit the card shows a progress
+    var attachmentGoal: Double?     // box, for example 5,240 of 7,500 steps · 70%
+    var attachmentUnit: String?
     var visibility: String          // "friends", "group", "onlyMe" or "public" (public coach tips)
     var groupId: String?
     var groupName: String?          // saved with the post so the feed can show it without another read
@@ -123,6 +127,42 @@ struct CommunityGroup: Identifiable, Codable {
     func isBanned(_ uid: String?) -> Bool {
         guard let uid else { return false }
         return bannedIds?.contains(uid) ?? false
+    }
+}
+
+// groupEvents/{id}
+struct GroupEvent: Identifiable, Codable {
+    @DocumentID var id: String?
+    var groupId: String
+    var title: String
+    var startsAt: Date
+    var place: String?
+    var createdBy: String
+    var createdByName: String
+    var attendeeIds: [String]
+    var createdAt: Date
+
+    var goingCount: Int { attendeeIds.count }
+
+    func isGoing(_ uid: String?) -> Bool {
+        guard let uid else { return false }
+        return attendeeIds.contains(uid)
+    }
+
+    // "Sat, Nov 21 · 9:00 AM"
+    var whenText: String {
+        startsAt.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day().hour().minute())
+            .replacingOccurrences(of: " at ", with: " · ")
+    }
+
+    // "Saturday · 9:00 AM" (for the You're going screen)
+    var dayAndTime: String {
+        "\(startsAt.formatted(.dateTime.weekday(.wide))) · \(startsAt.formatted(date: .omitted, time: .shortened))"
+    }
+
+    // "SATURDAY 9:00 AM" (for the Up next card)
+    var upNextText: String {
+        "\(startsAt.formatted(.dateTime.weekday(.wide))) \(startsAt.formatted(date: .omitted, time: .shortened))".uppercased()
     }
 }
 

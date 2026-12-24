@@ -144,6 +144,7 @@ struct CommunityScroll<Content: View>: View {
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
         }
+        .scrollDismissesKeyboard(.interactively)
         .background(Theme.bgScreen)
     }
 }

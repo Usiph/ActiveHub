@@ -17,6 +17,11 @@ struct GroupDetailView: View {
     @State private var showCreatePost = false
     @State private var showReport = false
     @State private var showAddMembers = false
+    @State private var showCreateEvent = false
+    @State private var showMembersEvents = false
+    @State private var joinedEvent: GroupEvent?
+    @State private var showJoined = false
+    @State private var confirmDeleteGroup = false
     @State private var confirmLeave = false
     @State private var memberToRemove: CommunityMember?
     @Environment(\.dismiss) private var dismiss
@@ -24,6 +29,7 @@ struct GroupDetailView: View {
     enum GroupTab: String, CaseIterable, Identifiable {
         case posts = "Posts"
         case members = "Members"
+        case events = "Events"
         var id: String { rawValue }
     }
 
@@ -36,6 +42,11 @@ struct GroupDetailView: View {
             if let group = viewModel.group {
                 header(group)
                 actions(group)
+                if viewModel.isMember, let next = viewModel.nextEvent {
+                    UpNextCard(event: next, isGoing: next.isGoing(viewModel.myId)) {
+                        toggleGoing(next)
+                    }
+                }
                 if viewModel.isMember {
                     Picker("Show", selection: $tab) {
                         ForEach(GroupTab.allCases) { Text($0.rawValue).tag($0) }
@@ -45,6 +56,7 @@ struct GroupDetailView: View {
                     switch tab {
                     case .posts: postsTab(group)
                     case .members: membersTab(group)
+                    case .events: eventsTab(group)
                     }
                     footer(group)
                 } else {
@@ -70,6 +82,29 @@ struct GroupDetailView: View {
         }
         .navigationDestination(isPresented: $showAddMembers) {
             AddGroupMembersView(viewModel: viewModel) { showAddMembers = false }
+        }
+        .navigationDestination(isPresented: $showCreateEvent) {
+            CreateGroupEventView(viewModel: viewModel) {
+                showCreateEvent = false
+                tab = .events
+            }
+        }
+        .navigationDestination(isPresented: $showMembersEvents) {
+            GroupMembersEventsView(viewModel: viewModel)
+        }
+        .navigationDestination(isPresented: $showJoined) {
+            if let joinedEvent {
+                EventJoinedView(event: joinedEvent) { showJoined = false }
+            }
+        }
+        .confirmationDialog("Delete this group?", isPresented: $confirmDeleteGroup, titleVisibility: .visible) {
+            Button("Delete group", role: .destructive) {
+                Task {
+                    if await viewModel.deleteGroup() { dismiss() }
+                }
+            }
+        } message: {
+            Text("The group, its posts and its events will be removed for everyone. This can’t be undone.")
         }
         .confirmationDialog("Leave this group?", isPresented: $confirmLeave, titleVisibility: .visible) {
             Button("Leave group", role: .destructive) {
@@ -108,6 +143,26 @@ struct GroupDetailView: View {
                 Text(about)
                     .font(.subheadline)
                     .foregroundStyle(Theme.textPrimary)
+            }
+            if viewModel.isMember {
+                Button {
+                    showMembersEvents = true
+                } label: {
+                    HStack {
+                        Text("\(group.memberCount) members  ·  \(viewModel.events.count) upcoming \(viewModel.events.count == 1 ? "event" : "events")")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.brandOnTint)
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption)
+                            .foregroundStyle(Theme.brandOnTint)
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 44)
+                    .background(Theme.brandTint, in: .rect(cornerRadius: 12))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens members and upcoming events")
             }
         }
     }
@@ -170,6 +225,38 @@ struct GroupDetailView: View {
         }
     }
 
+    // MARK: - Events
+
+    @ViewBuilder
+    private func eventsTab(_ group: CommunityGroup) -> some View {
+        ActionButton(title: "+  Add event", style: .soft) { showCreateEvent = true }
+
+        if viewModel.events.isEmpty {
+            Text("No upcoming events. Plan a walk, a workout or a meet-up.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.textSecondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .cardStyle()
+        }
+        ForEach(viewModel.events) { event in
+            EventRow(event: event, myId: viewModel.myId, canDelete: viewModel.canDelete(event),
+                     onToggle: { toggleGoing(event) },
+                     onDelete: { Task { await viewModel.deleteEvent(event) } })
+        }
+    }
+
+    // Join shows the "You're going!" screen. Tapping again cancels.
+    private func toggleGoing(_ event: GroupEvent) {
+        let going = !event.isGoing(viewModel.myId)
+        Task {
+            let updated = await viewModel.setGoing(event, going: going)
+            if going, let updated {
+                joinedEvent = updated
+                showJoined = true
+            }
+        }
+    }
+
     // MARK: - Members
 
     @ViewBuilder
@@ -227,7 +314,9 @@ struct GroupDetailView: View {
 
     private func footer(_ group: CommunityGroup) -> some View {
         VStack(spacing: 10) {
-            if !viewModel.isOwner {
+            if viewModel.isOwner {
+                ActionButton(title: "Delete group", style: .plain) { confirmDeleteGroup = true }
+            } else {
                 ActionButton(title: "Leave group", style: .plain) { confirmLeave = true }
                 Button("Report group") { showReport = true }
                     .font(.footnote.weight(.semibold))

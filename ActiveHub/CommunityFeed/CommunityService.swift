@@ -86,6 +86,58 @@ final class CommunityService {
         throw CommunityError.invalid("Could not create your user code. Try again.")
     }
 
+    // Keeps stored authorName on the user's own posts up to date after a display name change.
+    func updateAuthorName(userId: String, newName: String) async throws {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !userId.isEmpty, !trimmed.isEmpty else { return }
+        let snapshot = try await db.collection(Collections.posts)
+            .whereField("authorId", isEqualTo: userId)
+            .getDocuments()
+        for chunk in snapshot.documents.chunked(into: 500) {
+            let batch = db.batch()
+            for doc in chunk {
+                batch.updateData(["authorName": trimmed], forDocument: doc.reference)
+            }
+            try await batch.commit()
+        }
+    }
+
+    // Looks up current display names from users/{id} for any ids not already provided.
+    // Falls back gracefully so a single lookup failure never hides posts or comments.
+    private func resolveAuthorNames(for ids: [String], known: [String: String] = [:]) async -> [String: String] {
+        var names = known
+        let missing = Array(Set(ids)).filter { !$0.isEmpty && names[$0] == nil }
+        guard !missing.isEmpty else { return names }
+        if let members = try? await fetchMembers(ids: missing) {
+            for member in members where !member.name.isEmpty {
+                names[member.id] = member.name
+            }
+        }
+        return names
+    }
+
+    private func applyCurrentAuthorNames(to posts: [Post], known: [String: String] = [:]) async -> [Post] {
+        let names = await resolveAuthorNames(for: posts.map(\.authorId), known: known)
+        return posts.map { post in
+            var updated = post
+            if let currentName = names[post.authorId] {
+                updated.authorName = currentName
+            }
+            return updated
+        }
+    }
+
+    private func applyCurrentAuthorNames(to comments: [Comment]) async -> [Comment] {
+        let names = await resolveAuthorNames(for: comments.map(\.authorId))
+        return comments.map { comment in
+            var updated = comment
+            if let currentName = names[comment.authorId] {
+                updated.authorName = currentName
+            }
+            return updated
+        }
+    }
+
     // MARK: - Friends
 
     private func friendshipId(_ a: String, _ b: String) -> String {
@@ -163,7 +215,7 @@ final class CommunityService {
     // Needs Firestore indexes on posts: authorId + createdAt, groupId + createdAt and
     // visibility + createdAt (see firestore.indexes.json). The first time one is missing,
     // Xcode prints an error with a link that creates it.
-    func fetchFeed(authorIds: [String], groupIds: [String]) async throws -> [Post] {
+    func fetchFeed(authorIds: [String], groupIds: [String], knownMembers: [CommunityMember] = []) async throws -> [Post] {
         let me = try requireUid()
         let blocked = try await blockedIds()
 
@@ -187,12 +239,14 @@ final class CommunityService {
 
         // a post can come from two queries (my own group post), keep it once
         var seen = Set<String>()
-        return (fromPeople + fromGroups + tips)
+        let posts = (fromPeople + fromGroups + tips)
             .filter { post in
                 guard let id = post.id else { return false }
                 return seen.insert(id).inserted
             }
             .sorted { $0.createdAt > $1.createdAt }
+        let known = Dictionary(knownMembers.map { ($0.id, $0.name) }, uniquingKeysWith: { _, latest in latest })
+        return await applyCurrentAuthorNames(to: posts, known: known)
     }
 
     private func fetchPostsInGroups(_ groupIds: [String], blocked: Set<String>) async throws -> [Post] {
@@ -227,7 +281,7 @@ final class CommunityService {
     }
 
     // The posts of one group, for the group screen. Only members can read them.
-    func fetchGroupPosts(groupId: String) async throws -> [Post] {
+    func fetchGroupPosts(groupId: String, knownMembers: [CommunityMember] = []) async throws -> [Post] {
         _ = try requireUid()
         guard !groupId.isEmpty else { return [] }
         let blocked = try await blockedIds()
@@ -236,9 +290,11 @@ final class CommunityService {
             .order(by: "createdAt", descending: true)
             .limit(to: 100)
             .getDocuments()
-        return try snapshot.documents
+        let posts = try snapshot.documents
             .map { try $0.data(as: Post.self) }
             .filter { $0.visibility == "group" && !blocked.contains($0.authorId) }
+        let known = Dictionary(knownMembers.map { ($0.id, $0.name) }, uniquingKeysWith: { _, latest in latest })
+        return await applyCurrentAuthorNames(to: posts, known: known)
     }
 
     @discardableResult
@@ -247,7 +303,8 @@ final class CommunityService {
                     attachmentDetail: String? = nil, group: CommunityGroup? = nil) async throws -> Post {
         let me = try requireUid()
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw CommunityError.invalid("A post can't be empty.") }
+        let hasPhoto = !(photoUrl?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+        guard !trimmed.isEmpty || hasPhoto else { throw CommunityError.invalid("A post can't be empty.") }
         guard trimmed.count <= 500 else { throw CommunityError.invalid("A post can have up to 500 characters.") }
 
         // a group post must go to a group the author is still a member of
@@ -299,7 +356,8 @@ final class CommunityService {
             .collection(Collections.comments)
             .order(by: "createdAt")
             .getDocuments()
-        return try snapshot.documents.map { try $0.data(as: Comment.self) }
+        let comments = try snapshot.documents.map { try $0.data(as: Comment.self) }
+        return await applyCurrentAuthorNames(to: comments)
     }
 
     func addComment(postId: String, text: String) async throws {
@@ -414,6 +472,91 @@ final class CommunityService {
             "memberIds": FieldValue.arrayUnion(ids),
             "bannedIds": FieldValue.arrayRemove(ids)
         ])
+    }
+
+    // MARK: - Group events
+
+    // The events of a group that have not started yet, soonest first
+    func fetchEvents(groupId: String) async throws -> [GroupEvent] {
+        _ = try requireUid()
+        guard !groupId.isEmpty else { return [] }
+        let snapshot = try await db.collection(Collections.groupEvents)
+            .whereField("groupId", isEqualTo: groupId)
+            .limit(to: 100)
+            .getDocuments()
+        let now = Date()
+        return try snapshot.documents
+            .map { try $0.data(as: GroupEvent.self) }
+            .filter { $0.startsAt >= now }
+            .sorted { $0.startsAt < $1.startsAt }
+    }
+
+    func createEvent(group: CommunityGroup, title: String, startsAt: Date, place: String) async throws -> GroupEvent {
+        let me = try requireUid()
+        guard let groupId = group.id, group.isMember(me) else {
+            throw CommunityError.invalid("Only group members can add events.")
+        }
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedPlace = place.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedTitle.count >= 3 else { throw CommunityError.invalid("An event name needs at least 3 characters.") }
+        guard trimmedTitle.count <= 60 else { throw CommunityError.invalid("An event name can have up to 60 characters.") }
+        guard trimmedPlace.count <= 80 else { throw CommunityError.invalid("The meeting place can have up to 80 characters.") }
+        guard startsAt > Date() else { throw CommunityError.invalid("Event date must be in the future.") }
+
+        let creator = try await fetchMember(me)
+        var event = GroupEvent(groupId: groupId, title: trimmedTitle, startsAt: startsAt,
+                               place: trimmedPlace.isEmpty ? nil : trimmedPlace,
+                               createdBy: me, createdByName: creator.name,
+                               attendeeIds: [me], createdAt: Date())   // the person who plans it is going
+        let ref = db.collection(Collections.groupEvents).document()
+        try await write(event, to: ref)
+        event.id = ref.documentID
+        return event
+    }
+
+    func setGoing(eventId: String, going: Bool) async throws {
+        let me = try requireUid()
+        guard !eventId.isEmpty else { return }
+        try await db.collection(Collections.groupEvents).document(eventId).updateData([
+            "attendeeIds": going ? FieldValue.arrayUnion([me]) : FieldValue.arrayRemove([me])
+        ])
+    }
+
+    func deleteEvent(id: String) async throws {
+        guard !id.isEmpty else { return }
+        try await db.collection(Collections.groupEvents).document(id).delete()
+    }
+
+    // The organizer deletes the whole group with its posts and events
+    func deleteGroup(_ group: CommunityGroup) async throws {
+        let me = try requireUid()
+        guard let id = group.id else { return }
+        guard group.ownerId == me else { throw CommunityError.invalid("Only the person who created the group can delete it.") }
+
+        let posts = try await db.collection(Collections.posts).whereField("groupId", isEqualTo: id).getDocuments()
+        for doc in posts.documents {
+            try await deletePost(doc.documentID)
+        }
+        let events = try await db.collection(Collections.groupEvents).whereField("groupId", isEqualTo: id).getDocuments()
+        for doc in events.documents {
+            try await doc.reference.delete()
+        }
+        try await db.collection(Collections.groups).document(id).delete()
+    }
+
+    // The posts a friend shared with their friends (for "View community feed" on their profile)
+    func fetchFriendPosts(authorId: String) async throws -> [Post] {
+        _ = try requireUid()
+        guard !authorId.isEmpty else { return [] }
+        let snapshot = try await db.collection(Collections.posts)
+            .whereField("authorId", isEqualTo: authorId)
+            .order(by: "createdAt", descending: true)
+            .limit(to: 50)
+            .getDocuments()
+        let posts = try snapshot.documents
+            .map { try $0.data(as: Post.self) }
+            .filter { $0.visibility == "friends" }
+        return await applyCurrentAuthorNames(to: posts)
     }
 
     // Accepted friends, used to pick who to add to a group

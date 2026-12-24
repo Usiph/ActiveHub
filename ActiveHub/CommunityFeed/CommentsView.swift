@@ -68,9 +68,14 @@ struct CommentsView: View {
             Text("\(post.authorName) · \(post.createdAt.shortAgo)")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
-            Text(post.text)
-                .font(.subheadline)
-                .foregroundStyle(Theme.textPrimary)
+            if !post.text.isEmpty {
+                Text(post.text)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.textPrimary)
+            }
+            if let urlText = post.photoUrl, let url = URL(string: urlText) {
+                PostPhotoView(url: url, accessibilityLabel: "Photo shared by \(post.authorName)")
+            }
             Label("\(post.likedBy.count)", systemImage: "heart.fill")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Theme.brandPrimary)
@@ -118,9 +123,19 @@ struct CommentsView: View {
                     .font(.caption)
                     .foregroundStyle(Theme.dangerText)
             }
+            if viewModel.input.count > 160 {
+                Text("\(viewModel.input.count)/200")
+                    .font(.caption)
+                    .foregroundStyle(viewModel.input.count > 200 ? Theme.dangerText : Theme.textSecondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             HStack(spacing: 10) {
                 TextField("Write a comment...", text: $viewModel.input)
                     .foregroundStyle(Theme.textPrimary)
+                    .submitLabel(.send)
+                    .onSubmit {
+                        if viewModel.canSend { Task { await viewModel.send() } }
+                    }
                 Button {
                     Task { await viewModel.send() }
                 } label: {

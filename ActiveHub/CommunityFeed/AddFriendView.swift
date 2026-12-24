@@ -2,16 +2,15 @@
 //  AddFriendView.swift
 //  ActiveHub
 //
-//  Feature 8: Figma frames AddFriend, FriendOptions and ConfirmFriendAction.
+//  Feature 8: Figma frames AddFriend and FriendCode.
 //
 
 import SwiftUI
-import UIKit
-
-// MARK: - Add a friend
 
 struct AddFriendView: View {
     @State var viewModel: FriendsViewModel
+    @State private var showCode = false
+    @FocusState private var codeFocused: Bool
 
     var body: some View {
         CommunityScroll {
@@ -22,22 +21,32 @@ struct AddFriendView: View {
                 TextField("Enter a code (e.g. AH-48291)", text: $viewModel.searchInput)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
+                    .submitLabel(.search)
+                    .focused($codeFocused)
                     .foregroundStyle(Theme.textPrimary)
-                    .onSubmit { Task { await viewModel.search() } }
+                    .onSubmit { search() }
+                    .accessibilityLabel("Friend code")
                 Button {
-                    Task { await viewModel.search() }
+                    search()
                 } label: {
-                    Text("Search")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.textInverse)
-                        .padding(.horizontal, 16)
-                        .frame(minHeight: 40)
-                        .background(Theme.brandAccent, in: .rect(cornerRadius: 14))
+                    Group {
+                        if viewModel.isSearching {
+                            ProgressView().tint(Theme.textInverse)
+                        } else {
+                            Text("Search")
+                        }
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textInverse)
+                    .padding(.horizontal, 16)
+                    .frame(minWidth: 84, minHeight: 44)
+                    .background(Theme.brandAccent, in: .rect(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
+                .disabled(viewModel.isSearching)
             }
             .padding(.leading, 14)
-            .padding(9)
+            .padding(6)
             .background(Theme.bgCard, in: .rect(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
 
@@ -45,6 +54,7 @@ struct AddFriendView: View {
                 Text(message)
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
+                    .accessibilityAddTraits(.updatesFrequently)
             }
 
             if let result = viewModel.searchResult {
@@ -58,14 +68,15 @@ struct AddFriendView: View {
                     Button {
                         Task { await viewModel.sendRequestToResult() }
                     } label: {
-                        Text("Add")
+                        Text(viewModel.isSending ? "Sending..." : "Add")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.textInverse)
                             .padding(.horizontal, 18)
-                            .frame(minHeight: 40)
+                            .frame(minHeight: 44)
                             .background(Theme.brandAccent, in: .rect(cornerRadius: 14))
                     }
                     .buttonStyle(.plain)
+                    .disabled(viewModel.isSending)
                 }
                 .cardStyle()
             }
@@ -79,7 +90,15 @@ struct AddFriendView: View {
                 .padding(14)
                 .background(Theme.brandTint, in: .rect(cornerRadius: 14))
         }
+        .sheet(isPresented: $showCode) {
+            FriendCodeSheet(code: viewModel.myCode)
+        }
         .task { await viewModel.load() }
+    }
+
+    private func search() {
+        codeFocused = false
+        Task { await viewModel.search() }
     }
 
     private var yourCode: some View {
@@ -94,9 +113,9 @@ struct AddFriendView: View {
 
             HStack(spacing: 10) {
                 Button {
-                    UIPasteboard.general.string = viewModel.myCode
+                    showCode = true
                 } label: {
-                    OutlineChip(title: "Copy code", systemImage: "doc.on.doc")
+                    OutlineChip(title: "View code", systemImage: "qrcode")
                 }
                 .buttonStyle(.plain)
                 .disabled(viewModel.myCode.isEmpty)
@@ -115,79 +134,12 @@ struct AddFriendView: View {
     }
 }
 
-// MARK: - Friend options (remove or block, always with a confirmation)
-
-struct FriendOptionsView: View {
-    let friend: FriendEntry
-    let viewModel: FriendsViewModel
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var confirmRemove = false
-    @State private var confirmBlock = false
-
-    var body: some View {
-        CommunityScroll {
-            ScreenHeading(title: friend.member.name,
-                          subtitle: "Friend since \(friend.since.formatted(.dateTime.month(.wide).year()))")
-
-            SectionLabel("Friend options")
-
-            Button {
-                confirmRemove = true
-            } label: {
-                ActionLabel(title: "Remove friend", style: .plain)
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                confirmBlock = true
-            } label: {
-                Text("Block \(friend.member.name.firstWord)")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.dangerText)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Theme.bgCard, in: .rect(cornerRadius: 12))
-            }
-            .buttonStyle(.plain)
-        }
-        .confirmationDialog("Remove \(friend.member.name.firstWord)?", isPresented: $confirmRemove,
-                            titleVisibility: .visible) {
-            Button("Remove friend", role: .destructive) {
-                Task {
-                    await viewModel.remove(friend.member)
-                    dismiss()
-                }
-            }
-        } message: {
-            Text("Removing ends your friendship.")
-        }
-        .confirmationDialog("Block \(friend.member.name.firstWord)?", isPresented: $confirmBlock,
-                            titleVisibility: .visible) {
-            Button("Block and remove", role: .destructive) {
-                Task {
-                    await viewModel.block(friend.member)
-                    dismiss()
-                }
-            }
-        } message: {
-            Text("Blocking also hides both profiles and removes the friendship.")
-        }
-    }
-}
-
 #Preview("Add friend") {
     let viewModel = FriendsViewModel()
     viewModel.myCode = "AH-48291"
     viewModel.searchResult = CommunitySampleData.members[0]
     return NavigationStack {
         AddFriendView(viewModel: viewModel)
-    }
-    .tint(Theme.accent)
-}
-
-#Preview("Friend options") {
-    NavigationStack {
-        FriendOptionsView(friend: CommunitySampleData.friends[0], viewModel: FriendsViewModel())
     }
     .tint(Theme.accent)
 }

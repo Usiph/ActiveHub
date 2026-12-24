@@ -44,16 +44,18 @@ struct PostCard: View {
                 groupLabel(groupId)
             }
 
-            Text(post.text)
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(Theme.textPrimary)
+            if !post.text.isEmpty {
+                Text(post.text)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.textPrimary)
+            }
 
             if let type = post.attachmentType, !isCoachTip {
                 attachmentBox(type)
             }
 
             if let urlText = post.photoUrl, let url = URL(string: urlText) {
-                photo(url)
+                PostPhotoView(url: url, accessibilityLabel: "Photo shared by \(post.authorName)")
             }
 
             HStack {
@@ -164,35 +166,68 @@ struct PostCard: View {
         .accessibilityHint("Opens the group")
     }
 
-    private func photo(_ url: URL) -> some View {
-        AsyncImage(url: url) { phase in
-            switch phase {
-            case .success(let image):
-                image.resizable().scaledToFit()
-            case .failure:
-                Label("Photo unavailable", systemImage: "photo")
-                    .font(.caption)
-                    .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, minHeight: 80)
-            default:
-                ProgressView()
-                    .frame(maxWidth: .infinity, minHeight: 120)
-            }
+    private func attachmentStyle(_ type: String) -> (icon: String, title: String) {
+        switch type {
+        case "workout": return ("figure.run", "Finished workout")
+        case "badge": return ("rosette", "New badge")
+        default: return ("sparkles", "Milestone")
         }
-        .frame(maxWidth: .infinity)
-        .clipShape(.rect(cornerRadius: Theme.cornerRadius))
-        .accessibilityLabel("Photo shared by \(post.authorName)")
     }
 
-    // box under the text for a shared workout, badge or milestone (filled by features 3 and 5)
+    // box under the text for a shared workout, badge or milestone (filled by features 3 and 5).
+    // With a value and a goal it shows progress: 5,240 of 7,500 steps · 70%
+    @ViewBuilder
     private func attachmentBox(_ type: String) -> some View {
-        let icon: String
-        let defaultTitle: String
-        switch type {
-        case "workout": icon = "figure.run"; defaultTitle = "Finished workout"
-        case "badge": icon = "rosette"; defaultTitle = "New badge"
-        default: icon = "sparkles"; defaultTitle = "Milestone"
+        if let value = post.attachmentValue, let goal = post.attachmentGoal, goal > 0 {
+            progressBox(type, value: value, goal: goal)
+        } else {
+            simpleBox(type)
         }
+    }
+
+    private func progressBox(_ type: String, value: Double, goal: Double) -> some View {
+        let percent = Int(min(100, max(0, value / goal * 100)).rounded())
+        let unit = post.attachmentUnit.map { " \($0)" } ?? ""
+        return VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.up.right")
+                    .foregroundStyle(Theme.brandPrimary)
+                    .frame(width: 42, height: 42)
+                    .background(Theme.brandTint, in: .circle)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(Int(value).formatted())
+                        .font(.title3.bold())
+                        .foregroundStyle(Theme.textPrimary)
+                    Text("of \(Int(goal).formatted())\(unit)")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                Spacer()
+                Text("\(percent)%")
+                    .font(.headline)
+                    .foregroundStyle(Theme.brandOnTint)
+            }
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.border)
+                    Capsule().fill(Theme.brandPrimary)
+                        .frame(width: geo.size.width * Double(percent) / 100)
+                }
+            }
+            .frame(height: 6)
+        }
+        .padding(12)
+        .background(Theme.bgScreen, in: .rect(cornerRadius: 12))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(post.attachmentTitle ?? attachmentStyle(type).title)
+        .accessibilityValue("\(Int(value)) of \(Int(goal))\(unit), \(percent) percent")
+    }
+
+    private func simpleBox(_ type: String) -> some View {
+        let style = attachmentStyle(type)
+        let icon = style.icon
+        let defaultTitle = style.title
         return HStack(spacing: 12) {
             Image(systemName: icon)
                 .foregroundStyle(Theme.brandPrimary)
@@ -213,6 +248,32 @@ struct PostCard: View {
         .padding(12)
         .background(Theme.bgScreen, in: .rect(cornerRadius: 12))
         .accessibilityElement(children: .combine)
+    }
+}
+
+// Shared async photo view used by post cards, the confirmation screen, and comments
+struct PostPhotoView: View {
+    let url: URL
+    var accessibilityLabel: String
+
+    var body: some View {
+        AsyncImage(url: url) { phase in
+            switch phase {
+            case .success(let image):
+                image.resizable().scaledToFit()
+            case .failure:
+                Label("Photo unavailable", systemImage: "photo")
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 80)
+            default:
+                ProgressView()
+                    .frame(maxWidth: .infinity, minHeight: 120)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .clipShape(.rect(cornerRadius: Theme.cornerRadius))
+        .accessibilityLabel(accessibilityLabel)
     }
 }
 

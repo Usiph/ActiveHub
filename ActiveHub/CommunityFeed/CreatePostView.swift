@@ -19,6 +19,7 @@ struct CreatePostView: View {
     @State private var attachment: String?          // "workout", "badge" or "milestone"
     @State private var pickerItem: PhotosPickerItem?
     @State private var image: UIImage?
+    @State private var isLoadingPhoto = false
     @State private var selectedGroupId: String?
     @State private var isPosting = false
     @State private var posted: Post?
@@ -37,8 +38,12 @@ struct CreatePostView: View {
         text.trimmingCharacters(in: .whitespacesAndNewlines).count
     }
 
+    private var hasContent: Bool {
+        trimmedCount > 0 || image != nil
+    }
+
     private var canPost: Bool {
-        guard trimmedCount > 0, text.count <= 500, !isPosting else { return false }
+        guard hasContent, text.count <= 500, !isPosting, !isLoadingPhoto else { return false }
         return visibility != "group" || selectedGroup != nil
     }
 
@@ -82,8 +87,8 @@ struct CreatePostView: View {
                     .foregroundStyle(Theme.dangerText)
             }
 
-            Text(trimmedCount == 0 ? "Up to 500 characters · Post can’t be empty"
-                                    : "Up to 500 characters")
+            Text(hasContent ? "Up to 500 characters"
+                            : "Up to 500 characters · Add text or a photo")
                 .font(.caption)
                 .foregroundStyle(Theme.textSecondary)
 
@@ -104,14 +109,18 @@ struct CreatePostView: View {
         .onChange(of: visibility) { _, _ in chooseFirstGroupIfNeeded() }
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
+            isLoadingPhoto = true
             Task {
+                defer {
+                    isLoadingPhoto = false
+                    pickerItem = nil   // so the same photo can be chosen again
+                }
                 if let data = try? await item.loadTransferable(type: Data.self),
                    let picked = UIImage(data: data) {
                     image = picked
                 } else {
                     viewModel.errorText = "That photo could not be loaded. Try another one."
                 }
-                pickerItem = nil   // so the same photo can be chosen again
             }
         }
     }
@@ -298,9 +307,14 @@ struct PostSharedView: View {
 
             VStack(alignment: .leading, spacing: 8) {
                 SectionLabel("Your post · Just now")
-                Text(post.text)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Theme.textPrimary)
+                if !post.text.isEmpty {
+                    Text(post.text)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(Theme.textPrimary)
+                }
+                if let urlText = post.photoUrl, let url = URL(string: urlText) {
+                    PostPhotoView(url: url, accessibilityLabel: "Your shared photo")
+                }
                 Button("Delete post", role: .destructive) {
                     Task {
                         await viewModel.delete(post)

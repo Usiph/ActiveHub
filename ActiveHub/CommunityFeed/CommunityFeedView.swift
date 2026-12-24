@@ -10,16 +10,20 @@ import SwiftUI
 // no NavigationStack here, the tab that opens CommunityContainerView already has one
 struct CommunityFeedView: View {
     @State private var viewModel: FeedViewModel
+    @State private var friendsViewModel: FriendsViewModel
     @State private var showCreate = false
     @State private var showFindFriends = false
+    @State private var selectedFriend: FriendEntry?
     var onBrowseGroups: () -> Void
     // lets the Community header switch to "Your feed starts here" while the feed is empty
     var onEmptyChange: (Bool) -> Void
 
     init(viewModel: FeedViewModel = FeedViewModel(),
+         friendsViewModel: FriendsViewModel = FriendsViewModel(),
          onBrowseGroups: @escaping () -> Void = {},
          onEmptyChange: @escaping (Bool) -> Void = { _ in }) {
         _viewModel = State(initialValue: viewModel)
+        _friendsViewModel = State(initialValue: friendsViewModel)
         self.onBrowseGroups = onBrowseGroups
         self.onEmptyChange = onEmptyChange
     }
@@ -38,7 +42,7 @@ struct CommunityFeedView: View {
                     Label("Post", systemImage: "plus")
                         .font(.footnote.weight(.semibold))
                         .padding(.horizontal, 18)
-                        .frame(minHeight: 38)
+                        .frame(minHeight: 44)
                         .background(Theme.brandAccent, in: .rect(cornerRadius: 18))
                         .foregroundStyle(Theme.textInverse)
                 }
@@ -68,7 +72,13 @@ struct CommunityFeedView: View {
             CreatePostView(viewModel: viewModel) { showCreate = false }
         }
         .navigationDestination(isPresented: $showFindFriends) {
-            AddFriendView(viewModel: FriendsViewModel())
+            AddFriendView(viewModel: friendsViewModel)
+        }
+        .navigationDestination(item: $selectedFriend) { friend in
+            FriendProfileView(friend: friend, viewModel: friendsViewModel) {
+                selectedFriend = nil
+                Task { await viewModel.load() }
+            }
         }
         .errorAlert($viewModel.errorText)
         .task { await viewModel.load() }
@@ -89,14 +99,22 @@ struct CommunityFeedView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 16) {
                     ForEach(viewModel.storyFriends) { friend in
-                        VStack(spacing: 6) {
-                            CommunityAvatar(name: friend.name, size: 46)
-                            Text(friend.name.firstWord)
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(Theme.textSecondary)
-                                .lineLimit(1)
+                        Button {
+                            selectedFriend = viewModel.entry(for: friend)
+                        } label: {
+                            VStack(spacing: 6) {
+                                CommunityAvatar(name: friend.name, size: 46)
+                                Text(friend.name.firstWord)
+                                    .font(.caption.weight(.medium))
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .lineLimit(1)
+                            }
+                            .frame(minWidth: 52, minHeight: 64)
+                            .contentShape(.rect)
                         }
-                        .accessibilityElement(children: .combine)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(friend.name)
+                        .accessibilityHint("Opens their profile")
                     }
                 }
             }
