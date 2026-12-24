@@ -2,33 +2,128 @@
 //  CreatePostView.swift
 //  ActiveHub
 //
-//  Feature 8: compose and publish a community post.
+//  Feature 8: compose and publish a community post (Figma: CreatePost, CreatePost_GroupAudience,
+//  CreatePost_OnlyMe, CreatePost_Photo, PostShared). Photos are uploaded to Cloudinary.
 //
 
 import SwiftUI
+import PhotosUI
 
 struct CreatePostView: View {
     let viewModel: FeedViewModel
+    let presetGroup: CommunityGroup?
     let onDone: () -> Void
 
     @State private var text = ""
-    @State private var visibility = "friends"
+    @State private var visibility: String
+    @State private var attachment: String?          // "workout", "badge" or "milestone"
+    @State private var pickerItem: PhotosPickerItem?
+    @State private var image: UIImage?
+    @State private var selectedGroupId: String?
     @State private var isPosting = false
+    @State private var posted: Post?
+    @State private var showShared = false
+
+    // presetGroup is set when the post is started from inside a group
+    init(viewModel: FeedViewModel, presetGroup: CommunityGroup? = nil, onDone: @escaping () -> Void) {
+        self.viewModel = viewModel
+        self.presetGroup = presetGroup
+        self.onDone = onDone
+        _visibility = State(initialValue: presetGroup == nil ? "friends" : "group")
+        _selectedGroupId = State(initialValue: presetGroup?.id)
+    }
+
+    private var trimmedCount: Int {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).count
+    }
 
     private var canPost: Bool {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmed.isEmpty && trimmed.count <= 500 && !isPosting
+        guard trimmedCount > 0, text.count <= 500, !isPosting else { return false }
+        return visibility != "group" || selectedGroup != nil
+    }
+
+    // the groups I can post to (the preset group counts even before the list has loaded)
+    private var availableGroups: [CommunityGroup] {
+        var groups = viewModel.myGroups
+        if let presetGroup, !groups.contains(where: { $0.id == presetGroup.id }) {
+            groups.append(presetGroup)
+        }
+        return groups
+    }
+
+    private var selectedGroup: CommunityGroup? {
+        availableGroups.first { $0.id == selectedGroupId }
     }
 
     var body: some View {
         CommunityScroll {
-            ScreenHeading(title: "Create post", subtitle: "Share an update with your community.")
+            ScreenHeading(title: "Create a post", subtitle: "Share a win, milestone or moment")
 
-            SectionLabel("Your post")
+            editor
+
+            SectionLabel("Add to your post")
+            attachmentChips
+            photoPreview
+
+            SectionLabel("Who can see this?")
+            Picker("Who can see this?", selection: $visibility) {
+                Text("Friends").tag("friends")
+                Text("A group").tag("group")
+                Text("Only me").tag("onlyMe")
+            }
+            .pickerStyle(.segmented)
+
+            if visibility == "group" {
+                groupPicker
+            }
+            if visibility == "friends" && !viewModel.sharesWithFriends {
+                Text("Sharing with friends is turned off in your privacy settings, so friends can’t see this post yet.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.dangerText)
+            }
+
+            Text(trimmedCount == 0 ? "Up to 500 characters · Post can’t be empty"
+                                    : "Up to 500 characters")
+                .font(.caption)
+                .foregroundStyle(Theme.textSecondary)
+
+            ActionButton(title: isPosting ? "Posting..." : "Share post", isEnabled: canPost) {
+                publish()
+            }
+        }
+        .navigationDestination(isPresented: $showShared) {
+            if let posted {
+                PostSharedView(post: posted, viewModel: viewModel, onDone: onDone)
+            }
+        }
+        .errorAlert(Binding(get: { viewModel.errorText }, set: { viewModel.errorText = $0 }))
+        .task {
+            await viewModel.loadAudience()
+            chooseFirstGroupIfNeeded()
+        }
+        .onChange(of: visibility) { _, _ in chooseFirstGroupIfNeeded() }
+        .onChange(of: pickerItem) { _, item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let picked = UIImage(data: data) {
+                    image = picked
+                } else {
+                    viewModel.errorText = "That photo could not be loaded. Try another one."
+                }
+                pickerItem = nil   // so the same photo can be chosen again
+            }
+        }
+    }
+
+    // MARK: - Parts
+
+    private var editor: some View {
+        VStack(alignment: .trailing, spacing: 6) {
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $text)
                     .scrollContentBackground(.hidden)
-                    .frame(height: 160)
+                    .frame(height: 140)
                     .padding(8)
                     .foregroundStyle(Theme.textPrimary)
                 if text.isEmpty {
@@ -40,43 +135,201 @@ struct CreatePostView: View {
                 }
             }
             .background(Theme.bgCard, in: .rect(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+            .overlay(RoundedRectangle(cornerRadius: 12).stroke(text.count > 500 ? Theme.dangerText : Theme.border))
 
             Text("\(text.count)/500")
                 .font(.caption)
-                .foregroundStyle(Theme.textSecondary)
-                .frame(maxWidth: .infinity, alignment: .trailing)
+                .foregroundStyle(text.count > 500 ? Theme.dangerText : Theme.textSecondary)
+        }
+    }
 
-            SectionLabel("Who can see this?")
-            Picker("Who can see this?", selection: $visibility) {
-                Text("Friends").tag("friends")
-                Text("Only me").tag("onlyMe")
-            }
-            .pickerStyle(.segmented)
-
-            ActionButton(title: isPosting ? "Posting..." : "Share post", isEnabled: canPost) {
-                publish()
+    private var attachmentChips: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                attachChip("Finished workout", icon: "figure.run", type: "workout")
+                attachChip("Badge", icon: "rosette", type: "badge")
+                attachChip("Milestone", icon: "sparkles", type: "milestone")
+                PhotosPicker(selection: $pickerItem, matching: .images) {
+                    AttachChip(title: "Photo", systemImage: "photo", selected: image != nil)
+                }
+                .accessibilityAddTraits(image != nil ? .isSelected : [])
             }
         }
-        .errorAlert(Binding(get: { viewModel.errorText }, set: { viewModel.errorText = $0 }))
+    }
+
+    // tap again to take the attachment off
+    private func attachChip(_ title: String, icon: String, type: String) -> some View {
+        Button {
+            attachment = attachment == type ? nil : type
+        } label: {
+            AttachChip(title: title, systemImage: icon, selected: attachment == type)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(attachment == type ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var photoPreview: some View {
+        if let image {
+            ZStack(alignment: .topTrailing) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 180)
+                    .clipShape(.rect(cornerRadius: Theme.cornerRadius))
+                    .accessibilityLabel("Selected photo")
+                Button {
+                    self.image = nil
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.title2)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.white, .black.opacity(0.55))
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Remove photo")
+            }
+        }
+    }
+
+    // the dropdown from Figma: "Weekend Walkers  ⌄"
+    @ViewBuilder
+    private var groupPicker: some View {
+        if availableGroups.isEmpty {
+            Text("You haven’t joined a group yet. Join or create one in the Groups tab, then share here.")
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+                .cardStyle()
+        } else {
+            Menu {
+                ForEach(availableGroups) { group in
+                    Button(group.name) { selectedGroupId = group.id }
+                }
+            } label: {
+                HStack {
+                    Image(systemName: "person.3.fill")
+                        .foregroundStyle(Theme.brandPrimary)
+                    Text(selectedGroup?.name ?? "Choose a group")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer()
+                    Image(systemName: "chevron.down")
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .padding(.horizontal, 14)
+                .frame(maxWidth: .infinity, minHeight: 48)
+                .background(Theme.bgCard, in: .rect(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+            }
+            .accessibilityLabel("Group for this post")
+            .accessibilityValue(selectedGroup?.name ?? "None chosen")
+        }
+    }
+
+    // MARK: - Actions
+
+    private func chooseFirstGroupIfNeeded() {
+        guard visibility == "group", selectedGroup == nil else { return }
+        selectedGroupId = availableGroups.first?.id
     }
 
     private func publish() {
         guard canPost else { return }
         isPosting = true
         Task {
-            let posted = await viewModel.createPost(text: text, visibility: visibility, attachmentType: nil)
+            let post = await viewModel.createPost(text: text, visibility: visibility,
+                                                  attachmentType: attachment, image: image,
+                                                  group: visibility == "group" ? selectedGroup : nil)
             isPosting = false
-            if posted {
-                onDone()
+            if let post {
+                posted = post
+                showShared = true
             }
         }
+    }
+}
+
+// Rounded option under "Add to your post"
+private struct AttachChip: View {
+    let title: String
+    let systemImage: String
+    let selected: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: selected ? "checkmark" : systemImage)
+            Text(title)
+        }
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(selected ? Theme.brandOnTint : Theme.textPrimary)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 40)
+        .background(selected ? Theme.brandTint : Theme.bgCard, in: .rect(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(selected ? Theme.brandPrimary : Theme.border))
+    }
+}
+
+// MARK: - Post shared (Figma: PostShared)
+
+struct PostSharedView: View {
+    let post: Post
+    let viewModel: FeedViewModel
+    let onDone: () -> Void
+
+    var body: some View {
+        CommunityScroll {
+            ScreenHeading(title: "Post shared", subtitle: "Your update is now in your community")
+
+            VStack(spacing: 12) {
+                Image(systemName: "checkmark")
+                    .font(.title.bold())
+                    .foregroundStyle(Theme.brandAccent)
+                    .accessibilityHidden(true)
+                if let groupName = post.groupName {
+                    Text("Shared with \(groupName)")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.brandOnTint)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 16)
+            .cardStyle()
+
+            VStack(alignment: .leading, spacing: 8) {
+                SectionLabel("Your post · Just now")
+                Text(post.text)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.textPrimary)
+                Button("Delete post", role: .destructive) {
+                    Task {
+                        await viewModel.delete(post)
+                        onDone()
+                    }
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.dangerText)
+                .frame(minHeight: 44)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardStyle()
+
+            ActionButton(title: "Back to community", action: onDone)
+        }
+        .navigationBarBackButtonHidden()
     }
 }
 
 #Preview {
     NavigationStack {
         CreatePostView(viewModel: FeedViewModel()) {}
+    }
+    .tint(Theme.accent)
+}
+
+#Preview("Group") {
+    NavigationStack {
+        CreatePostView(viewModel: FeedViewModel(), presetGroup: CommunitySampleData.group) {}
     }
     .tint(Theme.accent)
 }

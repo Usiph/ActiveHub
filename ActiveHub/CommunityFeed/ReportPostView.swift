@@ -19,6 +19,9 @@ struct ReportPostView: View {
     @State private var showSubmitted = false
     @State private var errorText: String?
 
+    // Figma: ReportGroup has its own wording
+    private var isGroup: Bool { targetType == "group" }
+
     private let reasons: [(title: String, detail: String)] = [
         ("Spam", "Unwanted or repetitive content"),
         ("Inappropriate", "Not suitable for this community"),
@@ -28,9 +31,11 @@ struct ReportPostView: View {
 
     var body: some View {
         CommunityScroll {
-            ScreenHeading(title: "Report post", subtitle: "Help keep the community supportive.")
+            ScreenHeading(title: isGroup ? "Report this group" : "Report post",
+                          subtitle: isGroup ? "Help keep this group welcoming and safe."
+                                            : "Help keep the community supportive.")
 
-            SectionLabel("Why are you reporting this post?")
+            SectionLabel(isGroup ? "Why are you reporting this group?" : "Why are you reporting this post?")
             ForEach(reasons, id: \.title) { item in
                 reasonRow(item.title, detail: item.detail)
             }
@@ -62,7 +67,7 @@ struct ReportPostView: View {
                 .foregroundStyle(Theme.textSecondary)
         }
         .navigationDestination(isPresented: $showSubmitted) {
-            ReportSubmittedView(onDone: onDone)
+            ReportSubmittedView(returnLabel: isGroup ? "Back to group" : "Back to feed", onDone: onDone)
         }
         .errorAlert($errorText)
     }
@@ -111,6 +116,7 @@ struct ReportPostView: View {
 }
 
 struct ReportSubmittedView: View {
+    var returnLabel = "Back to feed"
     let onDone: () -> Void
 
     var body: some View {
@@ -135,7 +141,7 @@ struct ReportSubmittedView: View {
             .padding(.vertical, 24)
             .cardStyle()
 
-            ActionButton(title: "Back to feed", action: onDone)
+            ActionButton(title: returnLabel, action: onDone)
         }
         .navigationBarBackButtonHidden()
     }

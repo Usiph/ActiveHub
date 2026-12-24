@@ -15,6 +15,7 @@ extension Collections {
     static let friendships = "friendships"      // friendships/uidA_uidB (ids sorted)
     static let blocks = "blocks"                // blocks/blockerUid_blockedUid
     static let reports = "reports"              // reports/id, read by the admin (Feature 10)
+    static let groups = "groups"                // groups/id
 }
 
 // The part of another member's users/uid document that the community needs.
@@ -82,11 +83,51 @@ struct Post: Identifiable, Codable {
     var authorName: String
     var text: String
     var photoUrl: String?
-    var attachmentType: String?     // "workout", "badge" or "milestone". Filled by features 3 and 5 later
-    var visibility: String          // "friends", "group" or "onlyMe"
+    var attachmentType: String?     // "workout", "badge", "milestone" or "coachTip". Features 3, 5 and 9 can fill these in
+    var attachmentTitle: String?    // optional title for the attachment box, for example "7-day streak"
+    var attachmentDetail: String?   // optional second line, for example "5,240 of 7,500 steps"
+    var visibility: String          // "friends", "group", "onlyMe" or "public" (public coach tips)
     var groupId: String?
+    var groupName: String?          // saved with the post so the feed can show it without another read
     var likedBy: [String]
+    var commentCount: Int?          // missing on posts made before comments were counted
     var createdAt: Date
+}
+
+// groups/{id}
+struct CommunityGroup: Identifiable, Codable {
+    @DocumentID var id: String?
+    var name: String
+    var interest: String
+    var privacy: String             // "public" (anyone can join) or "private" (invite only)
+    var about: String?
+    var ownerId: String             // the member who created the group (the organizer)
+    var ownerName: String
+    var memberIds: [String]
+    var bannedIds: [String]?        // members the organizer removed. They can't rejoin on their own
+    var createdAt: Date
+
+    var isPublic: Bool { privacy == "public" }
+    var memberCount: Int { memberIds.count }
+
+    func isMember(_ uid: String?) -> Bool {
+        guard let uid else { return false }
+        return memberIds.contains(uid)
+    }
+
+    func isOwner(_ uid: String?) -> Bool {
+        guard let uid else { return false }
+        return ownerId == uid
+    }
+
+    func isBanned(_ uid: String?) -> Bool {
+        guard let uid else { return false }
+        return bannedIds?.contains(uid) ?? false
+    }
+}
+
+enum GroupInterest {
+    static let all = ["Walking", "Strength", "Wellness", "Running", "Yoga", "Cycling"]
 }
 
 // posts/{id}/comments/{id}
@@ -150,16 +191,24 @@ enum CommunitySampleData {
     static let posts = [
         Post(id: "1", authorId: "me", authorName: "Sara Ahmed",
              text: "Finished my first 5 km run this morning!", photoUrl: nil, attachmentType: "workout",
-             visibility: "friends", groupId: nil, likedBy: ["a", "b"],
+             visibility: "friends", groupId: nil, likedBy: ["a", "b"], commentCount: 8,
              createdAt: Date().addingTimeInterval(-3_600)),
         Post(id: "2", authorId: "other", authorName: "Omar Malik",
              text: "Hit my water goal 7 days in a row.", photoUrl: nil, attachmentType: "badge",
-             visibility: "friends", groupId: nil, likedBy: [],
-             createdAt: Date().addingTimeInterval(-86_400))
+             visibility: "friends", groupId: nil, likedBy: [], commentCount: 0,
+             createdAt: Date().addingTimeInterval(-86_400)),
+        Post(id: "3", authorId: "maya", authorName: "Maya Yusuf",
+             text: "A lovely 3 km loop by the park this morning", photoUrl: nil, attachmentType: nil,
+             visibility: "group", groupId: "g1", groupName: "Weekend Walkers", likedBy: ["a"], commentCount: 4,
+             createdAt: Date().addingTimeInterval(-7_200))
     ]
     static let members = [
         CommunityMember(id: "f1", name: "Omar Malik"),
         CommunityMember(id: "f2", name: "Maya Yusuf")
     ]
     static let friends = members.map { FriendEntry(member: $0, since: Date().addingTimeInterval(-90 * 86_400)) }
+    static let group = CommunityGroup(id: "g1", name: "Weekend Walkers", interest: "Walking", privacy: "public",
+                                      about: "Walk together every Saturday. All paces welcome!",
+                                      ownerId: "maya", ownerName: "Maya Yusuf",
+                                      memberIds: ["maya", "me", "other"], createdAt: Date().addingTimeInterval(-30 * 86_400))
 }

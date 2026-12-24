@@ -156,41 +156,123 @@ final class CommunityService {
 
     // MARK: - Posts
 
-    // Posts by the given authors plus my own, newest first.
-    // Needs a Firestore index on posts: authorId + createdAt. The first time it is missing,
+    // Everything that belongs in my feed, newest first:
+    //  - my own posts (any audience) and my friends' "Friends" posts
+    //  - posts shared to the groups I am a member of (they say which group they are from)
+    //  - public coach tips
+    // Needs Firestore indexes on posts: authorId + createdAt, groupId + createdAt and
+    // visibility + createdAt (see firestore.indexes.json). The first time one is missing,
     // Xcode prints an error with a link that creates it.
-    func fetchFeed(authorIds: [String]) async throws -> [Post] {
+    func fetchFeed(authorIds: [String], groupIds: [String]) async throws -> [Post] {
         let me = try requireUid()
         let blocked = try await blockedIds()
-        var posts: [Post] = []
+
+        var authored: [Post] = []
         for chunk in (authorIds + [me]).chunked(into: 30) {
             let snapshot = try await db.collection(Collections.posts)
                 .whereField("authorId", in: chunk)
                 .order(by: "createdAt", descending: true)
                 .limit(to: 50)
                 .getDocuments()
-            posts += try snapshot.documents.map { try $0.data(as: Post.self) }
+            authored += try snapshot.documents.map { try $0.data(as: Post.self) }
         }
-        return posts
+        let fromPeople = authored.filter { post in
+            if blocked.contains(post.authorId) { return false }
+            if post.authorId == me { return true }
+            return post.visibility == "friends"   // "Only me" and group posts of friends are not shown here
+        }
+
+        let fromGroups = try await fetchPostsInGroups(groupIds, blocked: blocked)
+        let tips = await fetchCoachTips(blocked: blocked)
+
+        // a post can come from two queries (my own group post), keep it once
+        var seen = Set<String>()
+        return (fromPeople + fromGroups + tips)
             .filter { post in
-                if blocked.contains(post.authorId) { return false }
-                if post.authorId == me { return true }
-                return post.visibility == "friends"   // "Only me" posts stay private
+                guard let id = post.id else { return false }
+                return seen.insert(id).inserted
             }
             .sorted { $0.createdAt > $1.createdAt }
     }
 
+    private func fetchPostsInGroups(_ groupIds: [String], blocked: Set<String>) async throws -> [Post] {
+        var posts: [Post] = []
+        for chunk in groupIds.filter({ !$0.isEmpty }).chunked(into: 30) {
+            let snapshot = try await db.collection(Collections.posts)
+                .whereField("groupId", in: chunk)
+                .order(by: "createdAt", descending: true)
+                .limit(to: 50)
+                .getDocuments()
+            posts += try snapshot.documents.map { try $0.data(as: Post.self) }
+        }
+        return posts.filter { $0.visibility == "group" && !blocked.contains($0.authorId) }
+    }
+
+    // Coach tips that the coach made public (Feature 9 saves them as visibility "public").
+    // A problem here (for example a missing index) must not empty the whole feed.
+    private func fetchCoachTips(blocked: Set<String>) async -> [Post] {
+        do {
+            let snapshot = try await db.collection(Collections.posts)
+                .whereField("visibility", isEqualTo: "public")
+                .order(by: "createdAt", descending: true)
+                .limit(to: 20)
+                .getDocuments()
+            return try snapshot.documents
+                .map { try $0.data(as: Post.self) }
+                .filter { $0.attachmentType == "coachTip" && !blocked.contains($0.authorId) }
+        } catch {
+            print("Coach tips not loaded: \(error)")
+            return []
+        }
+    }
+
+    // The posts of one group, for the group screen. Only members can read them.
+    func fetchGroupPosts(groupId: String) async throws -> [Post] {
+        _ = try requireUid()
+        guard !groupId.isEmpty else { return [] }
+        let blocked = try await blockedIds()
+        let snapshot = try await db.collection(Collections.posts)
+            .whereField("groupId", isEqualTo: groupId)
+            .order(by: "createdAt", descending: true)
+            .limit(to: 100)
+            .getDocuments()
+        return try snapshot.documents
+            .map { try $0.data(as: Post.self) }
+            .filter { $0.visibility == "group" && !blocked.contains($0.authorId) }
+    }
+
+    @discardableResult
     func createPost(text: String, visibility: String, photoUrl: String? = nil,
-                    attachmentType: String? = nil, groupId: String? = nil) async throws {
+                    attachmentType: String? = nil, attachmentTitle: String? = nil,
+                    attachmentDetail: String? = nil, group: CommunityGroup? = nil) async throws -> Post {
         let me = try requireUid()
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw CommunityError.invalid("A post can't be empty.") }
         guard trimmed.count <= 500 else { throw CommunityError.invalid("A post can have up to 500 characters.") }
+
+        // a group post must go to a group the author is still a member of
+        var groupId: String?
+        var groupName: String?
+        if visibility == "group" {
+            guard let id = group?.id else { throw CommunityError.invalid("Choose a group for this post.") }
+            let current = try await fetchGroup(id)
+            guard current.isMember(me) else {
+                throw CommunityError.invalid("You are not a member of \(current.name) anymore.")
+            }
+            groupId = id
+            groupName = current.name
+        }
+
         let author = try await fetchMember(me)
-        let post = Post(authorId: me, authorName: author.name, text: trimmed, photoUrl: photoUrl,
-                        attachmentType: attachmentType, visibility: visibility, groupId: groupId,
-                        likedBy: [], createdAt: Date())
-        try await write(post, to: db.collection(Collections.posts).document())
+        var post = Post(authorId: me, authorName: author.name, text: trimmed, photoUrl: photoUrl,
+                        attachmentType: attachmentType, attachmentTitle: attachmentTitle,
+                        attachmentDetail: attachmentDetail, visibility: visibility,
+                        groupId: groupId, groupName: groupName,
+                        likedBy: [], commentCount: 0, createdAt: Date())
+        let ref = db.collection(Collections.posts).document()
+        try await write(post, to: ref)
+        post.id = ref.documentID
+        return post
     }
 
     func setLike(postId: String, liked: Bool) async throws {
@@ -200,6 +282,7 @@ final class CommunityService {
         ])
     }
 
+    // The author can delete their own post, and so can the organizer of the group the post is in
     func deletePost(_ postId: String) async throws {
         let postRef = db.collection(Collections.posts).document(postId)
         let comments = try await postRef.collection(Collections.comments).getDocuments()
@@ -226,14 +309,120 @@ final class CommunityService {
         guard trimmed.count <= 200 else { throw CommunityError.invalid("A comment can have up to 200 characters.") }
         let author = try await fetchMember(me)
         let comment = Comment(authorId: me, authorName: author.name, text: trimmed, createdAt: Date())
-        let ref = db.collection(Collections.posts).document(postId)
-            .collection(Collections.comments).document()
-        try await write(comment, to: ref)
+        let postRef = db.collection(Collections.posts).document(postId)
+        try await write(comment, to: postRef.collection(Collections.comments).document())
+        // the number shown on the post card
+        try? await postRef.updateData(["commentCount": FieldValue.increment(Int64(1))])
     }
 
     func deleteComment(postId: String, commentId: String) async throws {
-        try await db.collection(Collections.posts).document(postId)
-            .collection(Collections.comments).document(commentId).delete()
+        let postRef = db.collection(Collections.posts).document(postId)
+        try await postRef.collection(Collections.comments).document(commentId).delete()
+        try? await postRef.updateData(["commentCount": FieldValue.increment(Int64(-1))])
+    }
+
+    // MARK: - Groups
+
+    func fetchGroup(_ id: String) async throws -> CommunityGroup {
+        guard !id.isEmpty else { throw CommunityError.invalid("This group is not available.") }
+        let snapshot = try await db.collection(Collections.groups).document(id).getDocument()
+        guard snapshot.exists else { throw CommunityError.invalid("This group no longer exists.") }
+        return try snapshot.data(as: CommunityGroup.self)
+    }
+
+    func fetchMyGroups() async throws -> [CommunityGroup] {
+        let me = try requireUid()
+        let snapshot = try await db.collection(Collections.groups)
+            .whereField("memberIds", arrayContains: me)
+            .getDocuments()
+        return try snapshot.documents
+            .map { try $0.data(as: CommunityGroup.self) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    // Public groups to browse. Private groups never appear here, members are added by the organizer.
+    func fetchPublicGroups() async throws -> [CommunityGroup] {
+        _ = try requireUid()
+        let snapshot = try await db.collection(Collections.groups)
+            .whereField("privacy", isEqualTo: "public")
+            .limit(to: 100)
+            .getDocuments()
+        return try snapshot.documents
+            .map { try $0.data(as: CommunityGroup.self) }
+            .sorted { $0.memberCount > $1.memberCount }
+    }
+
+    func createGroup(name: String, interest: String, privacy: String, about: String) async throws -> CommunityGroup {
+        let me = try requireUid()
+        let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedAbout = about.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmedName.count >= 3 else { throw CommunityError.invalid("A group name needs at least 3 characters.") }
+        guard trimmedName.count <= 40 else { throw CommunityError.invalid("A group name can have up to 40 characters.") }
+        guard GroupInterest.all.contains(interest) else { throw CommunityError.invalid("Choose an interest for the group.") }
+        guard trimmedAbout.count <= 150 else { throw CommunityError.invalid("The description can have up to 150 characters.") }
+
+        let owner = try await fetchMember(me)
+        var group = CommunityGroup(name: trimmedName, interest: interest, privacy: privacy,
+                                   about: trimmedAbout.isEmpty ? nil : trimmedAbout,
+                                   ownerId: me, ownerName: owner.name, memberIds: [me], createdAt: Date())
+        let ref = db.collection(Collections.groups).document()
+        try await write(group, to: ref)
+        group.id = ref.documentID
+        return group
+    }
+
+    func joinGroup(_ id: String) async throws {
+        let me = try requireUid()
+        let group = try await fetchGroup(id)
+        if group.isMember(me) { return }
+        guard !group.isBanned(me) else { throw CommunityError.invalid("You can't join this group.") }
+        guard group.isPublic else { throw CommunityError.invalid("This group is invite only.") }
+        try await db.collection(Collections.groups).document(id).updateData([
+            "memberIds": FieldValue.arrayUnion([me])
+        ])
+    }
+
+    func leaveGroup(_ group: CommunityGroup) async throws {
+        let me = try requireUid()
+        guard let id = group.id else { return }
+        guard group.ownerId != me else {
+            throw CommunityError.invalid("You created this group, so you can't leave it.")
+        }
+        try await db.collection(Collections.groups).document(id).updateData([
+            "memberIds": FieldValue.arrayRemove([me])
+        ])
+    }
+
+    // The organizer removes a member. The member is also blocked from joining again on their own.
+    func removeMember(_ memberId: String, from group: CommunityGroup) async throws {
+        let me = try requireUid()
+        guard let id = group.id else { return }
+        guard group.ownerId == me else { throw CommunityError.invalid("Only the person who created the group can remove members.") }
+        guard memberId != me else { throw CommunityError.invalid("You can't remove yourself from your own group.") }
+        try await db.collection(Collections.groups).document(id).updateData([
+            "memberIds": FieldValue.arrayRemove([memberId]),
+            "bannedIds": FieldValue.arrayUnion([memberId])
+        ])
+    }
+
+    // The organizer adds friends (this is how people join a private group)
+    func addMembers(_ ids: [String], to group: CommunityGroup) async throws {
+        let me = try requireUid()
+        guard let id = group.id, !ids.isEmpty else { return }
+        guard group.ownerId == me else { throw CommunityError.invalid("Only the person who created the group can add members.") }
+        try await db.collection(Collections.groups).document(id).updateData([
+            "memberIds": FieldValue.arrayUnion(ids),
+            "bannedIds": FieldValue.arrayRemove(ids)
+        ])
+    }
+
+    // Accepted friends, used to pick who to add to a group
+    func fetchFriends() async throws -> [CommunityMember] {
+        let me = try requireUid()
+        let ids = try await loadFriendships()
+            .filter { $0.status == "accepted" }
+            .compactMap { $0.userIds.first { $0 != me } }
+        return try await fetchMembers(ids: ids).sorted { $0.name < $1.name }
     }
 
     // MARK: - Reports (the admin reads these in Feature 10)

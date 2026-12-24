@@ -19,14 +19,15 @@ enum CommunitySection: String, CaseIterable, Identifiable {
 
 struct CommunityContainerView: View {
     @State private var section: CommunitySection = .feed
+    @State private var feedIsEmpty = false
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Stronger together")
+                Text(heading.title)
                     .font(.title2)
                     .foregroundStyle(Theme.textPrimary)
-                Text("Friends’ progress, tips and wins.")
+                Text(heading.subtitle)
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -39,11 +40,10 @@ struct CommunityContainerView: View {
 
             switch section {
             case .feed:
-                CommunityFeedView(onBrowseGroups: { section = .groups })   // Feature 8
+                CommunityFeedView(onBrowseGroups: { section = .groups },
+                                  onEmptyChange: { feedIsEmpty = $0 })   // Feature 8
             case .groups:
-                // Feature 8: Groups and events, still to build
-                PlaceholderScreen(title: "Groups", owner: "Feature 8",
-                                  systemImage: "person.3")
+                GroupsView()   // Feature 8
             case .challenges:
                 // Feature 7: replace with your own code view
                 PlaceholderScreen(title: "Challenges", owner: "Feature 7",
@@ -55,6 +55,22 @@ struct CommunityContainerView: View {
         .background(Theme.bgScreen)
         .navigationTitle("Community")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    // the title under the top bar changes with the section, as in the Figma frames
+    private var heading: (title: String, subtitle: String) {
+        switch section {
+        case .feed:
+            return feedIsEmpty
+                ? ("Your feed starts here", "Add friends or join a group to see updates")
+                : ("Stronger together", "Friends’ progress, tips and wins.")
+        case .groups:
+            return ("Find your people", "Join a group that fits your interests")
+        case .challenges:
+            return ("Challenges", "Friendly goals keep the momentum going.")
+        case .friends:
+            return ("Your friends", "Your community, all in one place.")
+        }
     }
 
     // pill buttons from Figma: the chosen one has the light orange background
