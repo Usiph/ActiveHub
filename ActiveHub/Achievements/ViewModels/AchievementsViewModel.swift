@@ -10,45 +10,25 @@ import Observation
 
 @Observable
 final class AchievementsViewModel {
-    var state = AchievementState()
-    var isLoading = false
-    var errorMessage: String?
+    private let tracker: AchievementTracker
 
-    var level: Level { state.level }
-
-    // The next level up, or nil at the top
-    var nextLevel: Level? {
-        Level.allCases.first { $0.minPoints > state.points }
+    init(tracker: AchievementTracker = .shared) {
+        self.tracker = tracker
     }
 
-    // 0...1 of the way from this level to the next
-    var progress: Double {
-        guard let next = nextLevel else { return 1 }
-        let span = Double(next.minPoints - level.minPoints)
-        return Double(state.points - level.minPoints) / span
+    var result: AchievementResult { tracker.result }
+
+    // true only while the very first numbers are loading
+    var isFirstLoad: Bool { tracker.isLoading && !tracker.hasLoaded }
+
+    var errorMessage: String? { tracker.errorMessage }
+
+    func start() {
+        tracker.start()
     }
 
-    var pointsToNext: Int {
-        guard let next = nextLevel else { return 0 }
-        return next.minPoints - state.points
-    }
-
-    var earnedCount: Int {
-        Badge.all.filter { isEarned($0) }.count
-    }
-
-    func isEarned(_ badge: Badge) -> Bool {
-        state.earnedBadgeIDs.contains(badge.id)
-    }
-
-    func load(userID: String) async {
-        isLoading = true
-        errorMessage = nil
-        defer { isLoading = false }
-        do {
-            state = try await AchievementService.load(userID: userID)
-        } catch {
-            errorMessage = "We could not load your achievements. Pull down to try again."
-        }
+    func refresh() async {
+        tracker.start()
+        await tracker.refresh()
     }
 }

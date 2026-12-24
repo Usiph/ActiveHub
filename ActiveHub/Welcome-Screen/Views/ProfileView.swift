@@ -12,6 +12,7 @@ import SwiftUI
 // No NavigationStack here, the Profile tab already has one.
 struct ProfileView: View {
     @Environment(AuthViewModel.self) private var auth
+    @State private var achievements = AchievementsViewModel()
 
     var body: some View {
         ScrollView {
@@ -37,6 +38,12 @@ struct ProfileView: View {
         .background(Theme.bgScreen)
         .navigationTitle("Profile")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            // Feature 5: keeps the level, points and streak up to date
+            if auth.appUser?.role == .member {
+                achievements.start()
+            }
+        }
     }
 
     // Photo, name, role and join date
@@ -71,6 +78,14 @@ struct ProfileView: View {
                 .padding(.vertical, 4)
                 .background(Theme.brandTint, in: Capsule())
 
+            // Feature 5: the level and points show on the profile
+            if user.role == .member {
+                Label("\(achievements.result.level.rawValue) · \(achievements.result.points) points",
+                      systemImage: achievements.result.level.icon)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+            }
+
             Text("Joined \(user.createdAt.formatted(.dateTime.month(.wide).year()))")
                 .font(.footnote)
                 .foregroundStyle(Theme.textSecondary)
@@ -82,9 +97,9 @@ struct ProfileView: View {
     // Streak, workouts and badges. Tapping a tile opens Achievements (Feature 5).
     private var statTiles: some View {
         HStack(spacing: 12) {
-            statTile("Streak", value: "0", icon: "flame.fill")
-            statTile("Workouts", value: "0", icon: "figure.run")
-            statTile("Badges", value: "0", icon: "rosette")
+            statTile("Streak", value: "\(achievements.result.currentStreak)", icon: "flame.fill")
+            statTile("Workouts", value: "\(achievements.result.workoutCount)", icon: "figure.run")
+            statTile("Badges", value: "\(achievements.result.earnedCount)", icon: "rosette")
         }
     }
 
@@ -135,11 +150,4 @@ struct ProfileView: View {
         }
         .buttonStyle(.plain)
     }
-}
-
-#Preview {
-    NavigationStack {
-        ProfileView()
-    }
-    .environment(AuthViewModel())
 }

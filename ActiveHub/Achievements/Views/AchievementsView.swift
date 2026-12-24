@@ -7,13 +7,14 @@
 
 import SwiftUI
 
-// Achievements: the member's level and points, then every badge (earned or locked).
-// No NavigationStack here, the Profile tab already has one.
 struct AchievementsView: View {
-    @Environment(AuthViewModel.self) private var auth
-    @State private var model = AchievementsViewModel()
+    @State private var model: AchievementsViewModel
 
     private let columns = [GridItem(.adaptive(minimum: 150), spacing: 12)]
+
+    init(model: AchievementsViewModel = AchievementsViewModel()) {
+        _model = State(initialValue: model)
+    }
 
     var body: some View {
         ScrollView {
@@ -24,12 +25,21 @@ struct AchievementsView: View {
 
                 levelCard
 
+                HStack(spacing: 12) {
+                    streakTile("Current streak", value: model.result.currentStreak, icon: "flame.fill")
+                    streakTile("Best streak", value: model.result.longestStreak, icon: "trophy.fill")
+                }
+
+                if let next = model.result.nextBadge {
+                    nextBadgeCard(next)
+                }
+
                 HStack {
                     Text("Badges")
                         .font(.title3.bold())
                         .foregroundStyle(Theme.textPrimary)
                     Spacer()
-                    Text("\(model.earnedCount) of \(Badge.all.count) earned")
+                    Text("\(model.result.earnedCount) of \(Badge.all.count) earned")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -46,94 +56,159 @@ struct AchievementsView: View {
         .background(Theme.bgScreen)
         .navigationTitle("Achievements")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await reload() }
-        .refreshable { await reload() }
+        .task { model.start() }
+        .refreshable { await model.refresh() }
     }
 
-    private func reload() async {
-        guard let id = auth.appUser?.id else { return }
-        await model.load(userID: id)
-    }
+    // Level
 
-    // Level name, points and the progress to the next level
+    // Tapping the card opens Points and levels
     private var levelCard: some View {
-        VStack(spacing: 12) {
-            Image(systemName: icon(for: model.level))
-                .font(.system(size: 34))
-                .foregroundStyle(Theme.brandPrimary)
-                .frame(width: 72, height: 72)
-                .background(Theme.brandTint, in: Circle())
+        NavigationLink {
+            PointsAndLevelsView().hidesTabBar()
+        } label: {
+            VStack(spacing: 12) {
+                Image(systemName: model.result.level.icon)
+                    .font(.system(size: 34))
+                    .foregroundStyle(Theme.brandPrimary)
+                    .frame(width: 72, height: 72)
+                    .background(Theme.brandTint, in: Circle())
 
-            Text(model.level.rawValue)
-                .font(.title2.bold())
-                .foregroundStyle(Theme.textPrimary)
+                Text(model.result.level.rawValue)
+                    .font(.title2.bold())
+                    .foregroundStyle(Theme.textPrimary)
 
-            Text("\(model.state.points) points")
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
+                if model.isFirstLoad {
+                    ProgressView()
+                } else {
+                    Text("\(model.result.points) points")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                }
 
-            ProgressBar(value: model.progress)
+                ProgressBar(value: model.result.levelProgress)
 
-            if let next = model.nextLevel {
-                Text("\(model.pointsToNext) points to \(next.rawValue)")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
-            } else {
-                Text("You reached the top level")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
+                if let next = model.result.nextLevel {
+                    Text("\(model.result.pointsToNextLevel) points to \(next.rawValue)")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                } else {
+                    Text("You reached the top level")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+
+                HStack(spacing: 4) {
+                    Text("How points work")
+                    Image(systemName: "chevron.right")
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.brandOnTint)
             }
+            .frame(maxWidth: .infinity)
+            .cardStyle()
         }
-        .frame(maxWidth: .infinity)
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens points and levels")
+    }
+
+    // Streaks
+
+    private func streakTile(_ title: String, value: Int, icon: String) -> some View {
+        VStack(spacing: 4) {
+            Image(systemName: icon)
+                .foregroundStyle(Theme.brandPrimary)
+            Text("\(value)")
+                .font(.title.bold())
+                .foregroundStyle(Theme.textPrimary)
+            Text(value == 1 ? "day" : "days")
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.textPrimary)
+        }
         .cardStyle()
         .accessibilityElement(children: .combine)
     }
 
-    // One badge. Locked badges are greyed with a lock and still show how to earn them.
-    private func badgeTile(_ badge: Badge) -> some View {
-        let earned = model.isEarned(badge)
+    // Badges
 
-        return VStack(spacing: 8) {
-            Image(systemName: earned ? badge.icon : "lock.fill")
-                .font(.title2)
-                .foregroundStyle(earned ? Theme.brandPrimary : Theme.textSecondary)
-                .frame(width: 52, height: 52)
-                .background(earned ? Theme.brandTint : Theme.border.opacity(0.4), in: Circle())
+    // The locked badge the member is closest to
+    private func nextBadgeCard(_ badge: Badge) -> some View {
+        let progress = model.result.progress(for: badge)
 
-            Text(badge.name)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.textPrimary)
-                .multilineTextAlignment(.center)
+        return NavigationLink {
+            BadgeDetailsView(badge: badge).hidesTabBar()
+        } label: {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Next badge")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
 
-            Text(badge.requirement)
-                .font(.footnote)
-                .foregroundStyle(Theme.textSecondary)
-                .multilineTextAlignment(.center)
+                HStack(spacing: 12) {
+                    Image(systemName: badge.icon)
+                        .foregroundStyle(Theme.brandPrimary)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.brandTint, in: Circle())
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(badge.name)
+                            .font(.headline)
+                            .foregroundStyle(Theme.textPrimary)
+                        Text(progress.text)
+                            .font(.footnote)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                }
 
-            Text(earned ? "Earned" : "+\(badge.points) points")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(earned ? Theme.successText : Theme.brandOnTint)
+                ProgressBar(value: progress.fraction)
+            }
+            .cardStyle()
         }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .cardStyle()
-        .opacity(earned ? 1 : 0.75)
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+    }
+
+    // Earned badges are coloured, locked ones are grey. Tapping opens Badge details.
+    private func badgeTile(_ badge: Badge) -> some View {
+        let earned = model.result.isEarned(badge)
+
+        return NavigationLink {
+            BadgeDetailsView(badge: badge).hidesTabBar()
+        } label: {
+            VStack(spacing: 8) {
+                Image(systemName: earned ? badge.icon : "lock.fill")
+                    .font(.title2)
+                    .foregroundStyle(earned ? Theme.brandPrimary : Theme.textSecondary)
+                    .frame(width: 52, height: 52)
+                    .background(earned ? Theme.brandTint : Theme.border.opacity(0.4), in: Circle())
+
+                Text(badge.name)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .multilineTextAlignment(.center)
+
+                Text(badge.requirement)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .multilineTextAlignment(.center)
+
+                Text(earned ? "Earned" : "+\(badge.points) points")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(earned ? Theme.successText : Theme.brandOnTint)
+            }
+            .frame(maxHeight: .infinity, alignment: .top)
+            .cardStyle()
+            .opacity(earned ? 1 : 0.75)
+        }
+        .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(badge.name). \(badge.requirement). \(earned ? "Earned" : "Locked")")
     }
-
-    private func icon(for level: Level) -> String {
-        switch level {
-        case .starter: return "leaf.fill"
-        case .mover: return "figure.walk"
-        case .active: return "figure.run"
-        case .champion: return "trophy.fill"
-        }
-    }
 }
 
-#Preview {
-    NavigationStack {
-        AchievementsView()
-    }
-    .environment(AuthViewModel())
-}
+
