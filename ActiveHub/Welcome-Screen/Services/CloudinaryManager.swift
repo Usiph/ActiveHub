@@ -43,12 +43,18 @@ final class CloudinaryManager {
         !cloudName.hasPrefix("YOUR_") && !uploadPreset.hasPrefix("YOUR_")
     }
 
-    // A photo: shrunk to 1024 points on the long side and sent as a JPEG
+    // A photo: shrunk to 1024 px on the long side and sent as a JPEG
     func uploadImage(_ image: UIImage) async throws -> String {
         let longSide = max(image.size.width, image.size.height)
+        guard longSide > 0 else {
+            throw CloudinaryError.uploadFailed("the photo could not be read")
+        }
         let scale = min(1, 1024 / longSide)
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        let resized = UIGraphicsImageRenderer(size: size).image { _ in
+        // Use scale = 1 so the output matches exact pixel dimensions on @2x/@3x devices
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in
             image.draw(in: CGRect(origin: .zero, size: size))
         }
         guard let data = resized.jpegData(compressionQuality: 0.7) else {
