@@ -46,8 +46,9 @@ struct PostCard: View {
 
             if !post.text.isEmpty {
                 Text(post.text)
-                    .font(.subheadline.weight(.medium))
+                    .font(.subheadline)
                     .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             if let type = post.attachmentType, !isCoachTip {
@@ -58,9 +59,10 @@ struct PostCard: View {
                 PostPhotoView(url: url, accessibilityLabel: "Photo shared by \(post.authorName)")
             }
 
-            HStack {
-                Label("\(post.likedBy.count)", systemImage: "heart.fill")
-                    .foregroundStyle(Theme.brandPrimary)
+            HStack(spacing: 12) {
+                Label("\(post.likedBy.count) \(post.likedBy.count == 1 ? "like" : "likes")", systemImage: "heart.fill")
+                    .foregroundStyle(isLiked ? Theme.brandAccent : Theme.brandPrimary)
+                    .contentTransition(.numericText())
                 Spacer()
                 NavigationLink {
                     CommentsView(post: post)
@@ -71,17 +73,56 @@ struct PostCard: View {
             }
             .font(.caption.weight(.semibold))
 
-            HStack(spacing: 10) {
-                Button(action: onLike) {
-                    OutlineChip(title: isLiked ? "Liked" : "Like",
-                                systemImage: isLiked ? "heart.fill" : "heart")
+            Divider()
+                .overlay(Theme.border.opacity(0.6))
+
+            HStack(spacing: 8) {
+                Button {
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.7)) {
+                        onLike()
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: isLiked ? "heart.fill" : "heart")
+                            .foregroundStyle(isLiked ? Theme.brandAccent : Theme.textPrimary)
+                            .symbolEffect(.bounce, value: isLiked)
+                        Text(isLiked ? "Liked" : "Like")
+                            .lineLimit(1)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(isLiked ? Theme.brandOnTint : Theme.textPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 40)
+                    .background(isLiked ? Theme.brandTint : Theme.bgScreen, in: .rect(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(isLiked ? Theme.brandPrimary.opacity(0.6) : Theme.border.opacity(0.7), lineWidth: 1)
+                    )
                 }
+                .sensoryFeedback(.impact(flexibility: .soft), trigger: isLiked)
+                .accessibilityLabel(isLiked ? "Unlike post" : "Like post")
+
                 NavigationLink {
                     CommentsView(post: post)
                 } label: {
-                    OutlineChip(title: "Comment", systemImage: "bubble.right")
+                    HStack(spacing: 6) {
+                        Image(systemName: "bubble.right")
+                        Text("Comment")
+                            .lineLimit(1)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 40)
+                    .background(Theme.bgScreen, in: .rect(cornerRadius: 12))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12)
+                            .stroke(Theme.border.opacity(0.7), lineWidth: 1)
+                    )
                 }
-                Spacer()
+
+                Spacer(minLength: 4)
+
                 Menu {
                     if isMine {
                         Button("Delete post", systemImage: "trash", role: .destructive) {
@@ -97,16 +138,23 @@ struct PostCard: View {
                     }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .foregroundStyle(Theme.textPrimary)
-                        .frame(width: 44, height: 36)
-                        .background(Theme.bgCard, in: .rect(cornerRadius: 14))
-                        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.brandPrimary, lineWidth: 1))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 44, height: 40)
+                        .background(Theme.bgScreen, in: .rect(cornerRadius: 12))
                 }
                 .accessibilityLabel("More options")
             }
             .buttonStyle(.plain)
         }
         .cardStyle()
+        .overlay {
+            if isCoachTip {
+                RoundedRectangle(cornerRadius: Theme.cornerRadius)
+                    .stroke(Theme.brandPrimary.opacity(0.35), lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+        }
         .navigationDestination(isPresented: $showReport) {
             if let id = post.id {
                 ReportPostView(targetType: "post", targetId: id) { showReport = false }
@@ -128,24 +176,26 @@ struct PostCard: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            CommunityAvatar(name: post.authorName, size: 38)
+            CommunityAvatar(name: post.authorName, size: 40)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(post.authorName)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
             }
-            Spacer()
+            Spacer(minLength: 8)
 
             Text(badgeText)
                 .font(.caption2.weight(.semibold))
                 .foregroundStyle(Theme.brandOnTint)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 24)
-                .background(Theme.brandTint, in: .capsule)
+                .background(isCoachTip ? Theme.brandTintSoft : Theme.brandTint, in: .capsule)
+                .fixedSize()
         }
     }
 
@@ -256,24 +306,80 @@ struct PostPhotoView: View {
     let url: URL
     var accessibilityLabel: String
 
+    @State private var showFullScreen = false
+
     var body: some View {
         AsyncImage(url: url) { phase in
             switch phase {
             case .success(let image):
-                image.resizable().scaledToFit()
+                Button {
+                    showFullScreen = true
+                } label: {
+                    image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: 420)
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Opens photo full screen")
             case .failure:
                 Label("Photo unavailable", systemImage: "photo")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, minHeight: 80)
+                    .frame(maxWidth: .infinity, minHeight: 120)
             default:
                 ProgressView()
-                    .frame(maxWidth: .infinity, minHeight: 120)
+                    .frame(maxWidth: .infinity, minHeight: 180)
             }
         }
         .frame(maxWidth: .infinity)
+        .background(Theme.bgScreen)
         .clipShape(.rect(cornerRadius: Theme.cornerRadius))
         .accessibilityLabel(accessibilityLabel)
+        .fullScreenCover(isPresented: $showFullScreen) {
+            FullScreenPhotoView(url: url, accessibilityLabel: accessibilityLabel)
+        }
+    }
+}
+
+private struct FullScreenPhotoView: View {
+    let url: URL
+    let accessibilityLabel: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                case .failure:
+                    Label("Photo unavailable", systemImage: "photo")
+                        .foregroundStyle(.white.opacity(0.8))
+                default:
+                    ProgressView()
+                        .tint(.white)
+                }
+            }
+            .accessibilityLabel(accessibilityLabel)
+
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.title)
+                    .symbolRenderingMode(.palette)
+                    .foregroundStyle(.white, .black.opacity(0.6))
+                    .frame(width: 48, height: 48)
+            }
+            .padding()
+            .accessibilityLabel("Close photo")
+        }
     }
 }
 

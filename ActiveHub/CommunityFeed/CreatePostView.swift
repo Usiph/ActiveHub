@@ -12,23 +12,29 @@ import PhotosUI
 struct CreatePostView: View {
     let viewModel: FeedViewModel
     let presetGroup: CommunityGroup?
+    let startWithPhoto: Bool
     let onDone: () -> Void
 
     @State private var text = ""
     @State private var visibility: String
-    @State private var attachment: String?          // "workout", "badge" or "milestone"
+    @State private var attachment: String?          // "badge" or "milestone"
     @State private var pickerItem: PhotosPickerItem?
     @State private var image: UIImage?
     @State private var isLoadingPhoto = false
+    @State private var showPhotoPicker = false
+    @State private var didAutoOpenPhoto = false
     @State private var selectedGroupId: String?
     @State private var isPosting = false
     @State private var posted: Post?
     @State private var showShared = false
+    @FocusState private var isEditorFocused: Bool
 
     // presetGroup is set when the post is started from inside a group
-    init(viewModel: FeedViewModel, presetGroup: CommunityGroup? = nil, onDone: @escaping () -> Void) {
+    init(viewModel: FeedViewModel, presetGroup: CommunityGroup? = nil, startWithPhoto: Bool = false,
+         onDone: @escaping () -> Void) {
         self.viewModel = viewModel
         self.presetGroup = presetGroup
+        self.startWithPhoto = startWithPhoto
         self.onDone = onDone
         _visibility = State(initialValue: presetGroup == nil ? "friends" : "group")
         _selectedGroupId = State(initialValue: presetGroup?.id)
@@ -93,9 +99,31 @@ struct CreatePostView: View {
                 .foregroundStyle(Theme.textSecondary)
 
             ActionButton(title: isPosting ? "Posting..." : "Share post", isEnabled: canPost) {
+                isEditorFocused = false
                 publish()
             }
+            .overlay {
+                if isPosting {
+                    HStack {
+                        Spacer()
+                        ProgressView()
+                            .tint(Theme.textInverse)
+                            .padding(.trailing, 16)
+                    }
+                    .allowsHitTesting(false)
+                }
+            }
         }
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: image != nil)
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: visibility)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { isEditorFocused = false }
+                    .fontWeight(.semibold)
+            }
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $pickerItem, matching: .images)
         .navigationDestination(isPresented: $showShared) {
             if let posted {
                 PostSharedView(post: posted, viewModel: viewModel, onDone: onDone)
@@ -105,6 +133,10 @@ struct CreatePostView: View {
         .task {
             await viewModel.loadAudience()
             chooseFirstGroupIfNeeded()
+            if startWithPhoto && !didAutoOpenPhoto {
+                didAutoOpenPhoto = true
+                showPhotoPicker = true
+            }
         }
         .onChange(of: visibility) { _, _ in chooseFirstGroupIfNeeded() }
         .onChange(of: pickerItem) { _, item in
@@ -131,10 +163,12 @@ struct CreatePostView: View {
         VStack(alignment: .trailing, spacing: 6) {
             ZStack(alignment: .topLeading) {
                 TextEditor(text: $text)
+                    .focused($isEditorFocused)
                     .scrollContentBackground(.hidden)
-                    .frame(height: 140)
+                    .frame(minHeight: 140)
                     .padding(8)
                     .foregroundStyle(Theme.textPrimary)
+                    .disabled(isPosting)
                 if text.isEmpty {
                     Text("What would you like to share?")
                         .foregroundStyle(Theme.textSecondary)
@@ -144,7 +178,10 @@ struct CreatePostView: View {
                 }
             }
             .background(Theme.bgCard, in: .rect(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(text.count > 500 ? Theme.dangerText : Theme.border))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12)
+                    .stroke(editorBorderColor, lineWidth: isEditorFocused || text.count > 500 ? 1.5 : 1)
+            )
 
             Text("\(text.count)/500")
                 .font(.caption)
@@ -152,18 +189,31 @@ struct CreatePostView: View {
         }
     }
 
+    private var editorBorderColor: Color {
+        if text.count > 500 { return Theme.dangerText }
+        return isEditorFocused ? Theme.brandPrimary : Theme.border
+    }
+
     private var attachmentChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                attachChip("Finished workout", icon: "figure.run", type: "workout")
                 attachChip("Badge", icon: "rosette", type: "badge")
                 attachChip("Milestone", icon: "sparkles", type: "milestone")
-                PhotosPicker(selection: $pickerItem, matching: .images) {
-                    AttachChip(title: "Photo", systemImage: "photo", selected: image != nil)
+                Button {
+                    isEditorFocused = false
+                    showPhotoPicker = true
+                } label: {
+                    AttachChip(title: isLoadingPhoto ? "Loading..." : "Photo",
+                               systemImage: "photo",
+                               selected: image != nil,
+                               isLoading: isLoadingPhoto)
                 }
+                .buttonStyle(.plain)
+                .disabled(isPosting || isLoadingPhoto)
                 .accessibilityAddTraits(image != nil ? .isSelected : [])
             }
         }
+        .disabled(isPosting)
     }
 
     // tap again to take the attachment off
@@ -264,10 +314,16 @@ private struct AttachChip: View {
     let title: String
     let systemImage: String
     let selected: Bool
+    var isLoading = false
 
     var body: some View {
         HStack(spacing: 6) {
-            Image(systemName: selected ? "checkmark" : systemImage)
+            if isLoading {
+                ProgressView()
+                    .controlSize(.small)
+            } else {
+                Image(systemName: selected ? "checkmark" : systemImage)
+            }
             Text(title)
         }
         .font(.footnote.weight(.semibold))
