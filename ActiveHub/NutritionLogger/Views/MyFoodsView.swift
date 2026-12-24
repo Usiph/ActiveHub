@@ -3,8 +3,7 @@
 //  ActiveHub
 //
 //  Feature 4: foods the member saved to log again (Figma: MyFoods, ConfirmFoodRemoval).
-//  Tap a food to select it. + logs one serving. "Delete selected food" removes it from My foods,
-//  past diary entries stay.
+//  Tap + to quickly log one serving to the selected meal, or use the menu to remove a saved food.
 //
 
 import SwiftUI
@@ -15,7 +14,7 @@ struct MyFoodsView: View {
     let onFinish: () -> Void
 
     @State private var searchText = ""
-    @State private var selectedID: String?
+    @State private var loggingFoodID: String?
     @State private var foodToDelete: SavedFood?
 
     private var foods: [SavedFood] {
@@ -24,76 +23,68 @@ struct MyFoodsView: View {
         return viewModel.savedFoods.filter { $0.name.localizedCaseInsensitiveContains(query) }
     }
 
-    private var selectedFood: SavedFood? {
-        viewModel.savedFoods.first { $0.id == selectedID }
-    }
-
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Saved meals, ready to log again.")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
-
-                VStack(alignment: .leading, spacing: 6) {
-                    SectionCaption("Search")
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(Theme.textSecondary)
-                            .accessibilityHidden(true)
-                        TextField("Search your foods", text: $searchText)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .foregroundStyle(Theme.textPrimary)
-                    }
-                    .padding(14)
-                    .background(Theme.bgCard, in: .rect(cornerRadius: 12))
-                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border))
+                HStack(spacing: 8) {
+                    Image(systemName: meal.icon)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.brandPrimary)
+                    Text("Adding to \(meal.title)")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.brandOnTint)
+                    Spacer()
+                    Text("Tap + to log 1 serving")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.textSecondary)
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .background(Theme.brandTintSoft, in: .rect(cornerRadius: 10))
+
+                NutritionSearchField(text: $searchText, prompt: "Search your saved foods")
 
                 HStack {
-                    Text("Recently saved")
-                        .font(.headline)
-                        .foregroundStyle(Theme.textPrimary)
+                    SectionCaption("Recently saved")
                     Spacer()
                     Text("\(foods.count) \(foods.count == 1 ? "food" : "foods")")
                         .font(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(Theme.textSecondary)
                 }
-                .padding(.top, 4)
+                .padding(.top, 2)
 
                 if foods.isEmpty {
-                    Text(viewModel.savedFoods.isEmpty
-                         ? "No saved foods yet. Turn on “Save to My Foods” in Manual entry, or tap Create new food."
-                         : "No saved foods match your search.")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .cardStyle()
+                    emptyCard
+                } else {
+                    LazyVStack(spacing: 10) {
+                        ForEach(foods) { food in
+                            foodRow(food)
+                        }
+                    }
                 }
-
-                ForEach(foods) { food in
-                    foodRow(food)
-                }
-
-                NavigationLink {
-                    ManualEntryView(viewModel: viewModel, mode: .createSaved(meal))
-                } label: {
-                    Text("Create new food")
-                }
-                .buttonStyle(.main)
-                .padding(.top, 6)
-
-                Button("Delete selected food") {
-                    foodToDelete = selectedFood
-                }
-                .buttonStyle(.outline)
-                .disabled(selectedFood == nil)
             }
             .padding(.horizontal, Theme.screenPadding)
+            .padding(.top, 8)
             .padding(.bottom, 24)
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 0) {
+                Divider().overlay(Theme.border.opacity(0.6))
+                NavigationLink {
+                    ManualEntryView(viewModel: viewModel, mode: .createSaved(meal))
+                } label: {
+                    Label("Create new food", systemImage: "plus")
+                }
+                .buttonStyle(.main)
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 700)
+                .frame(maxWidth: .infinity)
+            }
+            .background(Theme.bgScreen)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.bgScreen)
@@ -107,69 +98,123 @@ struct MyFoodsView: View {
                                 keepTitle: "Keep food", deleteTitle: "Delete food") {
                 Task {
                     await viewModel.delete(food)
-                    selectedID = nil
                 }
             }
         }
         .task { await viewModel.loadSavedFoods() }
     }
 
-    // • Greek yogurt bowl            285 kcal  [+]
-    //   Breakfast · 1 serving
+    private var emptyCard: some View {
+        VStack(spacing: 10) {
+            Image(systemName: "heart")
+                .font(.title3)
+                .foregroundStyle(Theme.brandPrimary)
+                .frame(width: 48, height: 48)
+                .background(Theme.brandTintSoft, in: .circle)
+                .accessibilityHidden(true)
+
+            Text(viewModel.savedFoods.isEmpty ? "No saved foods yet" : "No matching foods")
+                .font(.headline)
+                .foregroundStyle(Theme.textPrimary)
+
+            Text(viewModel.savedFoods.isEmpty
+                 ? "Save your go-to meals here to log them in one tap. Turn on “Save to My Foods” when adding manually, or tap Create new food below."
+                 : "No saved foods match “\(searchText.trimmingCharacters(in: .whitespaces))”.")
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+
+            if !searchText.isEmpty {
+                Button("Clear search") {
+                    searchText = ""
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.brandPrimary)
+                .frame(minHeight: 40)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .cardStyle()
+    }
+
     private func foodRow(_ food: SavedFood) -> some View {
-        let selected = selectedID == food.id
-        return HStack(spacing: 8) {
-            Button {
-                selectedID = selected ? nil : food.id
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: selected ? "checkmark.circle.fill" : "circle.fill")
-                        .font(selected ? .title3 : .caption2)
-                        .foregroundStyle(selected ? Theme.brandAccent : Theme.brandPrimary)
-                        .frame(width: 24)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(food.name)
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.textPrimary)
-                            .multilineTextAlignment(.leading)
-                        Text(food.summary)
-                            .font(.footnote)
-                            .foregroundStyle(Theme.textSecondary)
-                    }
+        let isAdding = loggingFoodID == food.id
+        return HStack(spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(food.name)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .multilineTextAlignment(.leading)
                     Spacer(minLength: 4)
-                    Text("\(food.calories) kcal")
-                        .font(.footnote.weight(.medium))
+                    Text("\(food.calories.formatted()) kcal")
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
                         .foregroundStyle(Theme.textPrimary)
                 }
-                .frame(minHeight: 44)
+
+                Text(food.summary)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+
+                MacroSummaryLine(protein: food.protein, carbs: food.carbs, fat: food.fat)
+            }
+            .padding(.vertical, 12)
+            .padding(.leading, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            Menu {
+                Button("Add to \(meal.title)", systemImage: "plus") {
+                    quickLog(food)
+                }
+                Button("Delete from My foods", systemImage: "trash", role: .destructive) {
+                    foodToDelete = food
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .frame(width: 36, height: 48)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel("Options for \(food.name)")
+
+            Button {
+                quickLog(food)
+            } label: {
+                Group {
+                    if isAdding {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(Theme.brandPrimary)
+                    } else {
+                        Image(systemName: "plus")
+                            .font(.subheadline.weight(.bold))
+                            .foregroundStyle(Theme.brandPrimary)
+                    }
+                }
+                .frame(width: 34, height: 34)
+                .background(Theme.brandTint, in: .circle)
+                .frame(width: 46, height: 52)
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityAddTraits(selected ? .isSelected : [])
-            .accessibilityHint("Selects this food so it can be deleted")
-
-            Button {
-                Task {
-                    if await viewModel.log(food, meal: meal) { onFinish() }
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Theme.brandPrimary)
-                    .frame(width: 28, height: 28)
-                    .background(Theme.brandTint, in: .circle)
-                    .frame(width: 44, height: 44)
-                    .contentShape(.rect)
-            }
+            .disabled(loggingFoodID != nil)
             .accessibilityLabel("Log \(food.name) to \(meal.title)")
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 6)
-        .padding(.vertical, 4)
+        .padding(.trailing, 4)
         .background(Theme.bgCard, in: .rect(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).stroke(selected ? Theme.brandAccent : Color.clear, lineWidth: 1.5))
         .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
+    }
+
+    private func quickLog(_ food: SavedFood) {
+        guard loggingFoodID == nil else { return }
+        loggingFoodID = food.id
+        Task {
+            let saved = await viewModel.log(food, meal: meal)
+            loggingFoodID = nil
+            if saved { onFinish() }
+        }
     }
 }
 
@@ -179,3 +224,4 @@ struct MyFoodsView: View {
     }
     .tint(Theme.accent)
 }
+

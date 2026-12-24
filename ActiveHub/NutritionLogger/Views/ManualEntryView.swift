@@ -64,16 +64,28 @@ struct ManualEntryView: View {
     private var buttonTitle: String {
         if isSaving { return "Saving..." }
         switch mode {
-        case .log: return "Add to log"
+        case .log: return "Add to \(draft.meal.title)"
         case .edit: return "Save changes"
         case .createSaved: return "Save to My foods"
         }
     }
 
+    private var liveTotalCalories: Int? {
+        guard let cal = draft.caloriesValue, cal >= 0 else { return nil }
+        let mult = isCreatingSaved ? 1.0 : max(0, draft.servingsValue ?? 1.0)
+        return Int((Double(cal) * mult).rounded())
+    }
+
+    private var liveMultiplier: Double {
+        isCreatingSaved ? 1.0 : max(0, draft.servingsValue ?? 1.0)
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(isEditing ? "Change the nutrition details for this food." : "Add nutrition details for your food.")
+                Text(isEditing
+                     ? "Update the details below. Values are per serving."
+                     : "Enter calories and optional macros per serving.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
 
@@ -86,56 +98,123 @@ struct ManualEntryView: View {
                 }
 
                 if !isCreatingSaved {
-                    NutritionField(title: "Servings", text: $draft.servings, prompt: "1",
-                                   keyboard: .decimalPad, error: errors.servings)
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 10) {
+                            NutritionField(title: "Servings", text: $draft.servings, prompt: "1",
+                                           keyboard: .decimalPad, error: errors.servings)
+                            NutritionField(title: "Portion size", text: $draft.portion, prompt: "1 bowl · 300 g",
+                                           error: errors.portion)
+                        }
+                        VStack(spacing: 12) {
+                            NutritionField(title: "Servings", text: $draft.servings, prompt: "1",
+                                           keyboard: .decimalPad, error: errors.servings)
+                            NutritionField(title: "Portion size", text: $draft.portion, prompt: "1 bowl · 300 g",
+                                           error: errors.portion)
+                        }
+                    }
+                } else {
+                    NutritionField(title: "Portion size", text: $draft.portion, prompt: "1 bowl · 300 g",
+                                   error: errors.portion)
                 }
 
-                NutritionField(title: "Portion size", text: $draft.portion, prompt: "1 bowl · 300 g",
-                               error: errors.portion)
-
-                NutritionField(title: "Calories", text: $draft.calories, prompt: "620", suffix: "kcal",
+                NutritionField(title: "Calories per serving", text: $draft.calories, prompt: "620", suffix: "kcal",
                                keyboard: .numberPad, error: errors.calories)
 
-                SectionCaption("Macros per serving")
-                    .padding(.top, 4)
-                HStack(alignment: .top, spacing: 10) {
-                    NutritionField(title: "Protein", text: $draft.protein, prompt: "38", suffix: "g",
-                                   keyboard: .decimalPad, error: errors.protein)
-                    NutritionField(title: "Carbs", text: $draft.carbs, prompt: "70", suffix: "g",
-                                   keyboard: .decimalPad, error: errors.carbs)
-                    NutritionField(title: "Fat", text: $draft.fat, prompt: "14", suffix: "g",
-                                   keyboard: .decimalPad, error: errors.fat)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        SectionCaption("Macros per serving")
+                        Spacer()
+                        Text("Optional")
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textSecondary)
+                    }
+
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .top, spacing: 10) {
+                            macroFields
+                        }
+                        VStack(spacing: 10) {
+                            macroFields
+                        }
+                    }
+                }
+
+                if let total = liveTotalCalories {
+                    liveTotalCard(totalCalories: total)
+                        .transition(.opacity.combined(with: .scale(scale: 0.98)))
                 }
 
                 if case .log = mode {
-                    Toggle("Save to My Foods", isOn: $saveToMyFoods)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.textPrimary)
-                        .tint(Theme.brandAccent)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
-                        .background(Theme.bgCard, in: .rect(cornerRadius: 12))
+                    Toggle(isOn: $saveToMyFoods) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Save to My foods")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.textPrimary)
+                            Text("Re-log this meal in one tap later")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                    }
+                    .tint(Theme.brandAccent)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Theme.bgCard, in: .rect(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).stroke(Theme.border.opacity(0.6)))
                 }
 
-                Text("Nutrition values are saved per serving.")
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
-
-                Button(buttonTitle) { save() }
-                    .buttonStyle(.main)
-                    .disabled(isSaving)
-
                 if case .edit = mode {
-                    Button("Delete item", role: .destructive) { showDeleteSheet = true }
-                        .font(.headline)
-                        .foregroundStyle(Theme.dangerText)
-                        .frame(maxWidth: .infinity, minHeight: 44)
+                    Button(role: .destructive) {
+                        showDeleteSheet = true
+                    } label: {
+                        Label("Delete item", systemImage: "trash")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Theme.dangerText)
+                            .frame(maxWidth: .infinity, minHeight: 46)
+                            .background(Theme.dangerBg, in: .rect(cornerRadius: 12))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 4)
                 }
             }
             .padding(.horizontal, Theme.screenPadding)
+            .padding(.top, 8)
             .padding(.bottom, 24)
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
+            .animation(.easeInOut(duration: 0.2), value: showErrors)
+            .animation(.easeInOut(duration: 0.2), value: liveTotalCalories != nil)
+        }
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 0) {
+                Divider().overlay(Theme.border.opacity(0.6))
+                Button {
+                    dismissKeyboard()
+                    save()
+                } label: {
+                    HStack(spacing: 8) {
+                        if isSaving {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(Theme.textInverse)
+                        }
+                        Text(buttonTitle)
+                    }
+                }
+                .buttonStyle(.main)
+                .disabled(isSaving)
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 700)
+                .frame(maxWidth: .infinity)
+            }
+            .background(Theme.bgScreen)
+        }
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { dismissKeyboard() }
+                    .fontWeight(.semibold)
+            }
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.bgScreen)
@@ -155,6 +234,44 @@ struct ManualEntryView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private var macroFields: some View {
+        NutritionField(title: "Protein", text: $draft.protein, prompt: "0", suffix: "g",
+                       keyboard: .decimalPad, error: errors.protein)
+        NutritionField(title: "Carbs", text: $draft.carbs, prompt: "0", suffix: "g",
+                       keyboard: .decimalPad, error: errors.carbs)
+        NutritionField(title: "Fat", text: $draft.fat, prompt: "0", suffix: "g",
+                       keyboard: .decimalPad, error: errors.fat)
+    }
+
+    private func liveTotalCard(totalCalories: Int) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(isCreatingSaved ? "Per serving" : "Total to log")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.brandOnTint)
+                Spacer()
+                Text("\(totalCalories.formatted()) kcal")
+                    .font(.subheadline.bold())
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+                    .foregroundStyle(Theme.textPrimary)
+            }
+            MacroSummaryLine(
+                protein: draft.proteinValue * liveMultiplier,
+                carbs: draft.carbsValue * liveMultiplier,
+                fat: draft.fatValue * liveMultiplier
+            )
+        }
+        .padding(12)
+        .background(Theme.brandTintSoft, in: .rect(cornerRadius: 12))
+        .accessibilityElement(children: .combine)
+    }
+
+    private func dismissKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private func save() {
@@ -187,3 +304,4 @@ struct ManualEntryView: View {
     }
     .tint(Theme.accent)
 }
+

@@ -23,68 +23,133 @@ struct AddFoodView: View {
         _meal = State(initialValue: initialMeal)
     }
 
+    private var dayLabel: String {
+        if Calendar.current.isDateInToday(viewModel.date) { return "Today" }
+        if Calendar.current.isDateInYesterday(viewModel.date) { return "Yesterday" }
+        if Calendar.current.isDateInTomorrow(viewModel.date) { return "Tomorrow" }
+        return viewModel.date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                SectionCaption("Add to a meal")
-                MealChips(selection: $meal)
+            VStack(alignment: .leading, spacing: 16) {
+                contextBanner
 
-                Text("How would you like to log it?")
-                    .font(.headline)
-                    .foregroundStyle(Theme.textPrimary)
-                    .padding(.top, 8)
-
-                // Feature 4, later: a "Scan barcode" row goes here (Figma: ScanBarcode).
-
-                NavigationLink {
-                    ManualEntryView(viewModel: viewModel, mode: .log(meal), onFinish: onFinish)
-                } label: {
-                    optionRow(icon: "plus", title: "Enter food manually", detail: "Add a homemade meal")
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionCaption("Which meal?")
+                    MealChips(selection: $meal)
                 }
 
-                NavigationLink {
-                    MyFoodsView(viewModel: viewModel, meal: meal, onFinish: onFinish)
-                } label: {
-                    optionRow(icon: "heart", title: "My foods", detail: "Choose something you saved")
-                }
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionCaption("Choose how to add it")
 
-                NavigationLink {
-                    FoodSearchView(viewModel: viewModel, meal: meal, onFinish: onFinish)
-                } label: {
-                    optionRow(icon: "magnifyingglass", title: "Search food list", detail: "Browse local dishes and foods")
+                    // Feature 4, later: a "Scan barcode" row goes here (Figma: ScanBarcode).
+
+                    NavigationLink {
+                        FoodSearchView(viewModel: viewModel, meal: meal, onFinish: onFinish)
+                    } label: {
+                        optionRow(icon: "magnifyingglass",
+                                  title: "Search food list",
+                                  detail: "Browse local dishes, packaged items, and produce",
+                                  badge: nil)
+                    }
+
+                    NavigationLink {
+                        MyFoodsView(viewModel: viewModel, meal: meal, onFinish: onFinish)
+                    } label: {
+                        optionRow(icon: "heart.fill",
+                                  title: "My foods",
+                                  detail: "Quickly re-log meals you saved",
+                                  badge: viewModel.savedFoods.isEmpty ? nil : "\(viewModel.savedFoods.count)")
+                    }
+
+                    NavigationLink {
+                        ManualEntryView(viewModel: viewModel, mode: .log(meal), onFinish: onFinish)
+                    } label: {
+                        optionRow(icon: "square.and.pencil",
+                                  title: "Enter manually",
+                                  detail: "Type calories and macros for a custom meal",
+                                  badge: nil)
+                    }
                 }
+                .padding(.top, 4)
             }
             .buttonStyle(.plain)
             .padding(.horizontal, Theme.screenPadding)
-            .padding(.bottom, 24)
+            .padding(.top, 8)
+            .padding(.bottom, 28)
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
         }
         .background(Theme.bgScreen)
         .navigationTitle("Add food")
         .navigationBarTitleDisplayMode(.inline)
+        .task {
+            await viewModel.loadSavedFoods()
+        }
     }
 
-    private func optionRow(icon: String, title: String, detail: String) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.headline)
+    private var contextBanner: some View {
+        HStack(spacing: 12) {
+            Image(systemName: meal.icon)
+                .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.brandPrimary)
-                .frame(width: 44, height: 44)
+                .frame(width: 38, height: 38)
                 .background(Theme.brandTint, in: .circle)
                 .accessibilityHidden(true)
+
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text("Logging to \(meal.title)")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
-                Text(detail)
-                    .font(.footnote)
+                Text("\(dayLabel) · \(viewModel.calories(for: meal).formatted()) kcal logged so far")
+                    .font(.caption)
+                    .monospacedDigit()
                     .foregroundStyle(Theme.textSecondary)
             }
             Spacer()
+        }
+        .padding(12)
+        .background(Theme.bgCard, in: .rect(cornerRadius: 14))
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(Theme.border.opacity(0.6), lineWidth: 1)
+        )
+        .accessibilityElement(children: .combine)
+    }
+
+    private func optionRow(icon: String, title: String, detail: String, badge: String?) -> some View {
+        HStack(spacing: 14) {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.brandPrimary)
+                .frame(width: 44, height: 44)
+                .background(Theme.brandTintSoft, in: .rect(cornerRadius: 12))
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                    if let badge {
+                        Text(badge)
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(Theme.brandOnTint)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(Theme.brandTint, in: .capsule)
+                    }
+                }
+                Text(detail)
+                    .font(.footnote)
+                    .foregroundStyle(Theme.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
             Image(systemName: "chevron.right")
-                .font(.footnote)
-                .foregroundStyle(Theme.textSecondary)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.textSecondary.opacity(0.8))
         }
         .cardStyle()
         .accessibilityElement(children: .combine)
@@ -97,3 +162,4 @@ struct AddFoodView: View {
     }
     .tint(Theme.accent)
 }
+

@@ -26,6 +26,12 @@ struct MemberTabView: View {
                     // temporary list so we can open the screens that are ready
                     List {
                         NavigationLink {
+                            NutritionDiaryView()   // Feature 4
+                        } label: {
+                            Label("Nutrition", systemImage: "fork.knife")
+                        }
+
+                        NavigationLink {
                             WellnessGoalsView()   // Feature 6
                         } label: {
                             Label("Wellness Goals", systemImage: "drop.fill")
