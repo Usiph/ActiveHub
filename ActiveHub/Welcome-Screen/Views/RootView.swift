@@ -12,48 +12,49 @@ import SwiftUI
 struct RootView: View {
     @Environment(AuthViewModel.self) private var auth
     @AppStorage("darkMode") private var darkMode = false
+    @State private var splashDone = false   // the splash stays at least 2.5 seconds so the animation can play
 
     var body: some View {
         Group {
-            switch auth.route {
-            case .loading:
-                ProgressView("Loading...")
-                    .tint(Theme.brandPrimary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(Theme.bgScreen)
-            case .signedOut:
-                AuthFlowView()
-            case .noProfile:
-                MissingProfileView()
-            case .suspended:
-                AccountSuspendedView()
-            case .consent:
-                ConsentView()
-            case .profileSetup:
-                ProfileSetupView(user: auth.appUser)
-            case .dailyTargets:
-                DailyTargetsView()
-            case .coachApplication:
-                CoachApplicationView()
-            case .coachPending:
-                CoachPendingView()
-            case .coachRejected:
-                CoachRejectedView()
-            case .main(let role):
-                switch role {
-                case .member: MemberTabView()
-                case .coach: CoachTabView()
-                case .admin: AdminTabView()
+            if !splashDone {
+                SplashView()
+            } else {
+                switch auth.route {
+                case .loading:
+                    SplashView()
+                case .signedOut:
+                    AuthFlowView()
+                case .noProfile:
+                    MissingProfileView()
+                case .suspended:
+                    AccountSuspendedView()
+                case .consent:
+                    ConsentView()
+                case .profileSetup:
+                    ProfileSetupView(user: auth.appUser)
+                case .dailyTargets:
+                    DailyTargetsView()
+                case .coachApplication:
+                    CoachApplicationView()
+                case .coachPending:
+                    CoachPendingView()
+                case .coachRejected:
+                    CoachRejectedView()
+                case .main(let role):
+                    switch role {
+                    case .member: MemberTabView()
+                    case .coach: CoachTabView()
+                    case .admin: AdminTabView()
+                    }
                 }
             }
         }
         .animation(.default, value: auth.route)
         .preferredColorScheme(darkMode ? .dark : nil)
         .onAppear { auth.startListening() }
+        .task {
+            try? await Task.sleep(for: .seconds(2.5))
+            splashDone = true
+        }
     }
-}
-
-#Preview {
-    RootView()
-        .environment(AuthViewModel())
 }
