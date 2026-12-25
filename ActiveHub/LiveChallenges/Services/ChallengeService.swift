@@ -67,6 +67,34 @@ final class ChallengeService {
         try await batch.commit()
     }
 
+    // the creator can rename it, change the end date and add more people
+    // newMembers: uid -> name for the people added now, they start at 0
+    func updateChallenge(_ challenge: Challenge, newMembers: [String: String]) async throws {
+        let batch = db.batch()
+        batch.updateData([
+            "title": challenge.title,
+            "endDate": Timestamp(date: challenge.endDate),
+            "participantIDs": challenge.participantIDs
+        ], forDocument: challengesRef.document(challenge.id))
+
+        for (uid, name) in newMembers {
+            batch.setData(["name": name,
+                           "days": [String: Double](),
+                           "updatedAt": Timestamp(date: .now)],
+                          forDocument: scoresRef(challenge.id).document(uid))
+        }
+        try await batch.commit()
+    }
+
+    // takes me out of the challenge and removes my score from the leaderboard
+    func leaveChallenge(_ challenge: Challenge) async throws {
+        let batch = db.batch()
+        batch.updateData(["participantIDs": FieldValue.arrayRemove([currentUserID])],
+                         forDocument: challengesRef.document(challenge.id))
+        batch.deleteDocument(scoresRef(challenge.id).document(currentUserID))
+        try await batch.commit()
+    }
+
     // MARK: - Live leaderboard
 
     // calls onChange every time anyone's score changes, until the listener is removed
@@ -92,6 +120,41 @@ final class ChallengeService {
                 "updatedAt": Timestamp(date: .now)
             ], merge: true)
         }
+    }
+
+    // MARK: - Log from the challenge
+
+    // adds water (litres) or steps to today in Wellness Goals (Feature 6),
+    // then updates my score in every active challenge. Returns today's new total.
+    func logToday(metric: ChallengeMetric, amount: Double) async throws -> Double {
+        let wellness = WellnessService()
+        var day: DailyWellness
+        if let today = try await wellness.loadToday() {
+            day = today
+        } else {
+            // nothing saved today yet: start at 0 and keep the last weight, same as Feature 6
+            let lastDay = try await wellness.loadLatestDay()
+            let profileWeight = try? await wellness.loadProfile()?.weightKg
+            let weight = lastDay?.currentWeightKg ?? profileWeight ?? 0
+            day = DailyWellness(waterLitres: 0, sleepHours: 0, steps: 0,
+                                currentWeightKg: weight,
+                                startWeightKg: lastDay?.startWeightKg ?? weight)
+        }
+
+        switch metric {
+        case .water: day.waterLitres = min(day.waterLitres + amount, 8)
+        case .steps: day.steps = min(day.steps + Int(amount), 100_000)
+        }
+
+        try await wellness.saveToday(day)
+        await updateMyScores(dayID: wellness.dayID(for: .now), water: day.waterLitres, steps: day.steps)
+        return metric == .water ? day.waterLitres : Double(day.steps)
+    }
+
+    // what I logged today, to show on the log sheet
+    func todayValue(metric: ChallengeMetric) async -> Double {
+        guard let today = try? await WellnessService().loadToday() else { return 0 }
+        return metric == .water ? today.waterLitres : Double(today.steps)
     }
 
     // MARK: - Chat
@@ -134,6 +197,13 @@ final class ChallengeService {
             // leave out me, and test accounts with no name
             .filter { $0.id != currentUserID && !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
             .sorted { $0.name < $1.name }
+    }
+
+    // my accepted friends from Community Friends (Feature 8)
+    func loadFriends() async throws -> [AppUser] {
+        try await CommunityService.shared.fetchFriends()
+            .filter { !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
+            .map { AppUser(id: $0.id, email: "", name: $0.name, role: .member) }
     }
 
     func myName() async -> String {

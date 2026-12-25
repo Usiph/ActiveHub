@@ -24,7 +24,8 @@ enum ChallengeMetric: String, CaseIterable, Identifiable {
     // how a score looks on screen, like "12.5 L" or "48,200 steps"
     func format(_ value: Double) -> String {
         switch self {
-        case .water: return String(format: "%.1f L", value)
+        // up to 2 decimals, so 0.25 L shows as 0.25 and not 0.3
+        case .water: return "\(value.formatted(.number.precision(.fractionLength(0...2)))) L"
         case .steps: return "\(Int(value).formatted()) steps"
         }
     }

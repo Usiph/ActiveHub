@@ -3,7 +3,11 @@ import SwiftUI
 // the live leaderboard: it updates by itself when anyone in the challenge logs water or steps
 struct LeaderboardView: View {
     @State private var viewModel: LeaderboardViewModel
+    @State private var showLog = false
+    @State private var showEdit = false
+    @State private var confirmLeave = false
 
+    @Environment(\.dismiss) private var dismiss
     @ScaledMetric private var avatarSize = 40.0
 
     init(challenge: Challenge) {
@@ -19,17 +23,7 @@ struct LeaderboardView: View {
                     podium
                 }
 
-                NavigationLink {
-                    ChallengeChatView(challenge: viewModel.challenge)
-                } label: {
-                    Label("Open group chat", systemImage: "bubble.left.and.bubble.right.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(Theme.brandTint, in: .rect(cornerRadius: 12))
-                        .foregroundStyle(Theme.brandOnTint)
-                }
-                .buttonStyle(.plain)
+                actionButtons
 
                 VStack(spacing: 0) {
                     ForEach(viewModel.rows) { row in
@@ -66,9 +60,124 @@ struct LeaderboardView: View {
                 .accessibilityLabel("Open challenge chat")
                 .tint(Theme.brandPrimary)
             }
+            // the creator of a finished challenge has nothing left to change
+            if !viewModel.isCreator || viewModel.challenge.status != .finished {
+                ToolbarItem(placement: .topBarTrailing) {
+                    moreMenu
+                }
+            }
+        }
+        // "You passed Ahmed!" banner at the top
+        .overlay(alignment: .top) {
+            if let message = viewModel.passedMessage {
+                Label(message, systemImage: "arrow.up.circle.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Theme.textInverse)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(Theme.brandAccent, in: .capsule)
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task {
+                        try? await Task.sleep(for: .seconds(3))
+                        withAnimation { viewModel.passedMessage = nil }
+                    }
+            }
+        }
+        .animation(.snappy, value: viewModel.passedMessage)
+        .sensoryFeedback(.success, trigger: viewModel.passedMessage) { _, new in new != nil }
+        .sheet(isPresented: $showLog) {
+            LogProgressView(metric: viewModel.challenge.metric)
+        }
+        .sheet(isPresented: $showEdit) {
+            EditChallengeView(challenge: viewModel.challenge) { updated in
+                viewModel.challenge = updated
+            }
+        }
+        .confirmationDialog("Leave this challenge?", isPresented: $confirmLeave, titleVisibility: .visible) {
+            Button("Leave challenge", role: .destructive) {
+                Task {
+                    if await viewModel.leave() { dismiss() }
+                }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("Your score will be removed from the leaderboard. You can't undo this.")
+        }
+        .alert("Something went wrong", isPresented: showError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
         }
         .onAppear { viewModel.startListening() }
         .onDisappear { viewModel.stopListening() }
+    }
+
+    // MARK: - Actions
+
+    @ViewBuilder
+    private var actionButtons: some View {
+        VStack(spacing: 10) {
+            if viewModel.challenge.status == .finished {
+                NavigationLink {
+                    ChallengeResultsView(challenge: viewModel.challenge)
+                } label: {
+                    Label("See final results", systemImage: "trophy.fill")
+                }
+                .buttonStyle(.main)
+            } else if viewModel.canLog {
+                Button {
+                    showLog = true
+                } label: {
+                    Label("Log \(viewModel.challenge.metric.title.lowercased())",
+                          systemImage: viewModel.challenge.metric == .water ? "plus.circle.fill" : "figure.walk.motion")
+                }
+                .buttonStyle(.main)
+            }
+
+            NavigationLink {
+                ChallengeChatView(challenge: viewModel.challenge)
+            } label: {
+                Label("Open group chat", systemImage: "bubble.left.and.bubble.right.fill")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .background(Theme.brandTint, in: .rect(cornerRadius: 12))
+                    .foregroundStyle(Theme.brandOnTint)
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
+    // edit for the creator, leave for everyone else
+    private var moreMenu: some View {
+        Menu {
+            if viewModel.isCreator {
+                Button {
+                    showEdit = true
+                } label: {
+                    Label("Edit challenge", systemImage: "pencil")
+                }
+            } else {
+                Button(role: .destructive) {
+                    confirmLeave = true
+                } label: {
+                    Label("Leave challenge", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            }
+        } label: {
+            Image(systemName: "ellipsis.circle")
+        }
+        .accessibilityLabel("More options")
+        .tint(Theme.brandPrimary)
+        .disabled(viewModel.isLeaving)
+    }
+
+    private var showError: Binding<Bool> {
+        Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { if !$0 { viewModel.errorMessage = nil } }
+        )
     }
 
     // MARK: - Header

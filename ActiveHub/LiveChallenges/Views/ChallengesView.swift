@@ -25,7 +25,12 @@ struct ChallengesView: View {
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(viewModel.shownChallenges) { challenge in
                             NavigationLink {
-                                LeaderboardView(challenge: challenge)
+                                // a finished challenge opens straight on its results
+                                if challenge.status == .finished {
+                                    ChallengeResultsView(challenge: challenge)
+                                } else {
+                                    LeaderboardView(challenge: challenge)
+                                }
                             } label: {
                                 challengeCard(challenge)
                             }

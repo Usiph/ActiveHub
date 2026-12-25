@@ -18,9 +18,16 @@ final class LeaderboardViewModel {
     private let service = ChallengeService()
     private var listener: ListenerRegistration?
 
-    let challenge: Challenge
+    var challenge: Challenge
     var scores: [ChallengeScore] = ChallengeScore.samples
     var lastUpdate: Date?
+
+    // "You passed Ahmed!" shows for a few seconds when my rank goes up
+    var passedMessage: String?
+    private var lastRank: Int?
+
+    var isLeaving = false
+    var errorMessage: String?
 
     init(challenge: Challenge) {
         self.challenge = challenge
@@ -45,6 +52,43 @@ final class LeaderboardViewModel {
 
     var myRow: Row? { rows.first { $0.isMe } }
 
+    // only the person who made it can edit it
+    var isCreator: Bool {
+        challenge.creatorID == service.currentUserID || (!service.isAvailable && challenge.creatorID == "me")
+    }
+
+    // logging only makes sense while it's running
+    var canLog: Bool { challenge.status == .active && myRow != nil }
+
+    // MARK: - Passing someone
+
+    // compares my rank with the last update, so I get a small "you passed" message
+    private func checkIfIPassedSomeone() {
+        guard let me = myRow else { return }
+        defer { lastRank = me.rank }
+        guard let old = lastRank, me.rank < old, me.total > 0 else { return }
+        // the person who is now just below me
+        let passed = rows.first { $0.rank == me.rank + 1 }?.name ?? "someone"
+        passedMessage = me.rank == 1 ? "You took the lead from \(passed)!" : "You passed \(passed)!"
+    }
+
+    // MARK: - Leave
+
+    // true when I left, so the screen can close
+    func leave() async -> Bool {
+        guard service.isAvailable else { return true }
+        isLeaving = true
+        defer { isLeaving = false }
+        do {
+            try await service.leaveChallenge(challenge)
+            return true
+        } catch {
+            print("Leave challenge error:", error.localizedDescription)
+            errorMessage = "Couldn't leave the challenge. Check your connection."
+            return false
+        }
+    }
+
     // a short line about where I stand
     var myStatusText: String {
         guard let me = myRow else { return "You're not in this challenge" }
@@ -68,8 +112,16 @@ final class LeaderboardViewModel {
     func startListening() {
         guard service.isAvailable, listener == nil else { return }
         listener = service.listenToScores(challengeID: challenge.id) { [weak self] scores in
-            self?.scores = scores
-            self?.lastUpdate = .now
+            guard let self else { return }
+            let isFirstLoad = lastUpdate == nil
+            self.scores = scores
+            lastUpdate = .now
+            // no "you passed" message when the screen first opens
+            if isFirstLoad {
+                lastRank = myRow?.rank
+            } else {
+                checkIfIPassedSomeone()
+            }
         }
     }
 

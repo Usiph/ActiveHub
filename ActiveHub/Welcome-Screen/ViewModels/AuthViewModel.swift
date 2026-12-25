@@ -84,6 +84,10 @@ class AuthViewModel {
             return
         }
         appUser = try? await UserService.loadUser(id: uid)
+        // added: only members earn points
+        if appUser?.role == .member && appUser?.consentAccepted == true {
+            AchievementTracker.shared.start()
+        }
 
         // After the person confirms a new email, copy it into their user document
         if var user = appUser, let email = firebaseUser?.email, email != user.email {
