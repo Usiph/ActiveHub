@@ -66,7 +66,7 @@ final class WellnessGoalsViewModel {
 
         // every daily goal reached
         if waterLeft <= 0 && stepsLeft <= 0 && sleepShort <= 0 {
-            return "Every goal done today. You're on fire! 🔥"
+            return "Every goal done today. You're on fire!"
         }
 
         // almost there: the closest goal first, so it feels easy to finish
@@ -128,7 +128,7 @@ final class WellnessGoalsViewModel {
         if waterBefore < goals.waterLitres && today.waterLitres >= goals.waterLitres {
             updateStreak()
             celebration = Celebration(title: "Water goal reached!",
-                                      message: waterStreak > 1 ? "That's a \(waterStreak)-day streak 🔥" : "Nice start, keep it up tomorrow",
+                                      message: waterStreak > 1 ? "That's a \(waterStreak)-day streak!" : "Nice start, keep it up tomorrow",
                                       icon: "drop.fill")
         } else if stepsBefore < goals.steps && today.steps >= goals.steps {
             celebration = Celebration(title: "Step goal reached!",
@@ -373,8 +373,16 @@ final class WellnessGoalsViewModel {
         }
     }
 
+    // Feature 7: today's water and steps also count in my live challenges
+    private let challengeService = ChallengeService()
+
     private func saveToday() {
         guard service.isAvailable else { return }
+        let day = today
+        Task {
+            await challengeService.updateMyScores(dayID: service.dayID(for: .now),
+                                                  water: day.waterLitres, steps: day.steps)
+        }
         Task {
             do {
                 try await service.saveToday(today)
