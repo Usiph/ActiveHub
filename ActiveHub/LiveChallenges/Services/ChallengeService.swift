@@ -95,6 +95,25 @@ final class ChallengeService {
         try await batch.commit()
     }
 
+    // only the creator can delete: removes the scores and the chat first, then the challenge
+    // Firestore doesn't delete the sub collections by itself, so we do it here
+    func deleteChallenge(_ challenge: Challenge) async throws {
+        let challengeRef = challengesRef.document(challenge.id)
+        var refs: [DocumentReference] = []
+        refs += try await scoresRef(challenge.id).getDocuments().documents.map(\.reference)
+        refs += try await messagesRef(challenge.id).getDocuments().documents.map(\.reference)
+
+        // a batch can hold 500 writes at most
+        for start in stride(from: 0, to: refs.count, by: 450) {
+            let batch = db.batch()
+            for ref in refs[start..<min(start + 450, refs.count)] {
+                batch.deleteDocument(ref)
+            }
+            try await batch.commit()
+        }
+        try await challengeRef.delete()
+    }
+
     // MARK: - Live leaderboard
 
     // calls onChange every time anyone's score changes, until the listener is removed
@@ -185,19 +204,6 @@ final class ChallengeService {
     }
 
     // MARK: - People
-
-    // members who chose to show up in group lists (privacy setting from Feature 1)
-    func loadMembers() async throws -> [AppUser] {
-        let snapshot = try await db.collection(Collections.users)
-            .whereField("role", isEqualTo: UserRole.member.rawValue)
-            .whereField("showInGroupLists", isEqualTo: true)
-            .getDocuments()
-        return snapshot.documents
-            .compactMap { AppUser(id: $0.documentID, document: $0.data()) }
-            // leave out me, and test accounts with no name
-            .filter { $0.id != currentUserID && !$0.name.trimmingCharacters(in: .whitespaces).isEmpty }
-            .sorted { $0.name < $1.name }
-    }
 
     // my accepted friends from Community Friends (Feature 8)
     func loadFriends() async throws -> [AppUser] {

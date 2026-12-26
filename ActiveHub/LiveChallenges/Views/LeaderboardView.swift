@@ -6,6 +6,7 @@ struct LeaderboardView: View {
     @State private var showLog = false
     @State private var showEdit = false
     @State private var confirmLeave = false
+    @State private var confirmDelete = false
 
     @Environment(\.dismiss) private var dismiss
     @ScaledMetric private var avatarSize = 40.0
@@ -60,11 +61,8 @@ struct LeaderboardView: View {
                 .accessibilityLabel("Open challenge chat")
                 .tint(Theme.brandPrimary)
             }
-            // the creator of a finished challenge has nothing left to change
-            if !viewModel.isCreator || viewModel.challenge.status != .finished {
-                ToolbarItem(placement: .topBarTrailing) {
-                    moreMenu
-                }
+            ToolbarItem(placement: .topBarTrailing) {
+                moreMenu
             }
         }
         // "You passed Ahmed!" banner at the top
@@ -103,6 +101,16 @@ struct LeaderboardView: View {
             Button("Cancel", role: .cancel) { }
         } message: {
             Text("Your score will be removed from the leaderboard. You can't undo this.")
+        }
+        .confirmationDialog("Delete this challenge?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete challenge", role: .destructive) {
+                Task {
+                    if await viewModel.delete() { dismiss() }
+                }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: {
+            Text("It will be removed for everyone, with all scores and chat messages. You can't undo this.")
         }
         .alert("Something went wrong", isPresented: showError) {
             Button("OK", role: .cancel) { }
@@ -153,10 +161,17 @@ struct LeaderboardView: View {
     private var moreMenu: some View {
         Menu {
             if viewModel.isCreator {
-                Button {
-                    showEdit = true
+                if viewModel.challenge.status != .finished {
+                    Button {
+                        showEdit = true
+                    } label: {
+                        Label("Edit challenge", systemImage: "pencil")
+                    }
+                }
+                Button(role: .destructive) {
+                    confirmDelete = true
                 } label: {
-                    Label("Edit challenge", systemImage: "pencil")
+                    Label("Delete challenge", systemImage: "trash")
                 }
             } else {
                 Button(role: .destructive) {
@@ -170,7 +185,7 @@ struct LeaderboardView: View {
         }
         .accessibilityLabel("More options")
         .tint(Theme.brandPrimary)
-        .disabled(viewModel.isLeaving)
+        .disabled(viewModel.isLeaving || viewModel.isDeleting)
     }
 
     private var showError: Binding<Bool> {

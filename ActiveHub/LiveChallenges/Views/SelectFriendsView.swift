@@ -20,21 +20,9 @@ struct SelectFriendsView: View {
                         pickButton(member)
                     }
                 } header: {
-                    Text("Your friends · \(viewModel.selectedIDs.count) of \(CreateChallengeViewModel.maxFriends) picked")
-                }
-            }
-
-            if !viewModel.shownOthers.isEmpty {
-                Section {
-                    ForEach(viewModel.shownOthers) { member in
-                        pickButton(member)
-                    }
-                } header: {
-                    Text(viewModel.shownFriends.isEmpty
-                         ? "Members · \(viewModel.selectedIDs.count) of \(CreateChallengeViewModel.maxFriends) picked"
-                         : "Other members")
+                    Text(viewModel.headerText)
                 } footer: {
-                    Text("Add friends in Community > Friends to see them at the top. Other members only show if they allow it in their privacy settings.")
+                    Text("Only your friends show here. Add more in Community > Friends.")
                 }
             }
         }
@@ -45,8 +33,8 @@ struct SelectFriendsView: View {
                 ProgressView()
             } else if viewModel.isEmpty {
                 if viewModel.search.isEmpty {
-                    ContentUnavailableView("No one to invite yet", systemImage: "person.2",
-                                           description: Text("Add friends in Community > Friends first."))
+                    ContentUnavailableView("No friends yet", systemImage: "person.2",
+                                           description: Text("Add friends in Community > Friends first, then invite them to a challenge."))
                 } else {
                     ContentUnavailableView.search(text: viewModel.search)
                 }

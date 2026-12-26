@@ -29,6 +29,31 @@ final class ChallengesViewModel {
         }
     }
 
+    func isCreator(of challenge: Challenge) -> Bool {
+        challenge.creatorID == service.currentUserID
+    }
+
+    // long press on a card: the creator deletes, everyone else leaves
+    func remove(_ challenge: Challenge) async {
+        guard service.isAvailable else {
+            challenges.removeAll { $0.id == challenge.id }
+            return
+        }
+        do {
+            if isCreator(of: challenge) {
+                try await service.deleteChallenge(challenge)
+            } else {
+                try await service.leaveChallenge(challenge)
+            }
+            challenges.removeAll { $0.id == challenge.id }
+        } catch {
+            print("Remove challenge error:", error.localizedDescription)
+            errorMessage = isCreator(of: challenge)
+                ? "Couldn't delete the challenge. Check your connection."
+                : "Couldn't leave the challenge. Check your connection."
+        }
+    }
+
     func load() async {
         guard service.isAvailable else { return }
         isLoading = true

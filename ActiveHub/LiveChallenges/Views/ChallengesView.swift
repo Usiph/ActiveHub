@@ -4,6 +4,7 @@ import SwiftUI
 struct ChallengesView: View {
     @State private var viewModel = ChallengesViewModel()
     @State private var showCreate = false
+    @State private var toRemove: Challenge?
 
     // compact = iPhone, regular = iPad
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -35,6 +36,18 @@ struct ChallengesView: View {
                                 challengeCard(challenge)
                             }
                             .buttonStyle(.plain)
+                            // long press: delete (creator) or leave (others)
+                            .contextMenu {
+                                Button(role: .destructive) {
+                                    toRemove = challenge
+                                } label: {
+                                    if viewModel.isCreator(of: challenge) {
+                                        Label("Delete challenge", systemImage: "trash")
+                                    } else {
+                                        Label("Leave challenge", systemImage: "rectangle.portrait.and.arrow.right")
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -75,6 +88,16 @@ struct ChallengesView: View {
             CreateChallengeView()
         }
         .task { await viewModel.load() }
+        .confirmationDialog(removeTitle, isPresented: showRemove, titleVisibility: .visible, presenting: toRemove) { challenge in
+            Button(viewModel.isCreator(of: challenge) ? "Delete challenge" : "Leave challenge", role: .destructive) {
+                Task { await viewModel.remove(challenge) }
+            }
+            Button("Cancel", role: .cancel) { }
+        } message: { challenge in
+            Text(viewModel.isCreator(of: challenge)
+                 ? "It will be removed for everyone, with all scores and chat messages. You can't undo this."
+                 : "Your score will be removed from the leaderboard. You can't undo this.")
+        }
         .alert("Something went wrong", isPresented: showError) {
             Button("OK", role: .cancel) { }
         } message: {
@@ -135,6 +158,18 @@ struct ChallengesView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 32)
         .cardStyle()
+    }
+
+    private var removeTitle: String {
+        guard let challenge = toRemove else { return "" }
+        return viewModel.isCreator(of: challenge) ? "Delete this challenge?" : "Leave this challenge?"
+    }
+
+    private var showRemove: Binding<Bool> {
+        Binding(
+            get: { toRemove != nil },
+            set: { if !$0 { toRemove = nil } }
+        )
     }
 
     private var showError: Binding<Bool> {

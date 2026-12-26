@@ -27,6 +27,7 @@ final class LeaderboardViewModel {
     private var lastRank: Int?
 
     var isLeaving = false
+    var isDeleting = false
     var errorMessage: String?
 
     init(challenge: Challenge) {
@@ -70,6 +71,26 @@ final class LeaderboardViewModel {
         // the person who is now just below me
         let passed = rows.first { $0.rank == me.rank + 1 }?.name ?? "someone"
         passedMessage = me.rank == 1 ? "You took the lead from \(passed)!" : "You passed \(passed)!"
+    }
+
+    // MARK: - Delete
+
+    // true when deleted, so the screen can close
+    func delete() async -> Bool {
+        guard isCreator else { return false }
+        guard service.isAvailable else { return true }
+        isDeleting = true
+        defer { isDeleting = false }
+        stopListening()
+        do {
+            try await service.deleteChallenge(challenge)
+            return true
+        } catch {
+            print("Delete challenge error:", error.localizedDescription)
+            errorMessage = "Couldn't delete the challenge. Check your connection."
+            startListening()
+            return false
+        }
     }
 
     // MARK: - Leave
