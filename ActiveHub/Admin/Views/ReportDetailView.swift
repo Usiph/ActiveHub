@@ -4,10 +4,11 @@ import SwiftUI
 struct ReportDetailView: View {
     @Environment(AdminViewModel.self) private var admin
     @Environment(\.dismiss) private var dismiss
-    let reportID: UUID
+    let reportID: String
 
     @State private var confirmRemove = false
     @State private var confirmDismiss = false
+    @State private var isWorking = false
     @State private var finishedOutcome: ReportOutcome?
 
     var body: some View {
@@ -55,7 +56,20 @@ struct ReportDetailView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .cardStyle()
 
-                if report.status == .open {
+                if report.isSample {
+                    Text("Sample report for testing. Real reports come from Community posts.")
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+
+                if let error = admin.errorMessage {
+                    ErrorBanner(message: error)
+                }
+
+                if isWorking {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                } else if report.status == .open {
                     Button("Remove post") { confirmRemove = true }
                         .buttonStyle(.adminDanger)
 
@@ -84,8 +98,7 @@ struct ReportDetailView: View {
         .background(Theme.bgScreen)
         .alert("Remove this reported post?", isPresented: $confirmRemove) {
             Button("Remove post", role: .destructive) {
-                admin.resolveReport(report.id, outcome: .postRemoved)
-                finishedOutcome = .postRemoved
+                Task { await resolve(report, .postRemoved) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -93,12 +106,19 @@ struct ReportDetailView: View {
         }
         .alert("Dismiss this report?", isPresented: $confirmDismiss) {
             Button("Dismiss report", role: .destructive) {
-                admin.resolveReport(report.id, outcome: .dismissed)
-                finishedOutcome = .dismissed
+                Task { await resolve(report, .dismissed) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This will close the report without removing the content. The decision will be recorded and the reporter notified.")
+        }
+    }
+
+    private func resolve(_ report: PostReport, _ outcome: ReportOutcome) async {
+        isWorking = true
+        defer { isWorking = false }
+        if await admin.resolve(report, outcome: outcome) {
+            finishedOutcome = outcome
         }
     }
 
@@ -118,7 +138,7 @@ struct ReportDetailView: View {
         case .userWarned:
             AdminResultView(tag: "Warning sent", tagStyle: .success,
                             title: "Warning sent",
-                            message: "The warning has been added to the member's moderation history.",
+                            message: "The member will see the warning the next time they open ActiveHub.",
                             buttonTitle: "Back to reports") { dismiss() }
         }
     }
@@ -126,6 +146,7 @@ struct ReportDetailView: View {
 
 #Preview {
     let admin = AdminViewModel()
+    admin.reports = AdminSampleData.reports
     return NavigationStack {
         ReportDetailView(reportID: admin.reports[0].id)
             .adminDestinations()

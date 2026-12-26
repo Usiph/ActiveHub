@@ -85,6 +85,12 @@ class AuthViewModel {
         }
         appUser = try? await UserService.loadUser(id: uid)
 
+        // Feature 10: a suspension that has reached its end date is lifted here
+        if appUser?.accountStatus == .suspended,
+           await MemberModerationService.liftSuspensionIfExpired(userID: uid) {
+            appUser?.accountStatus = .active
+        }
+
         // After the person confirms a new email, copy it into their user document
         if var user = appUser, let email = firebaseUser?.email, email != user.email {
             user.email = email

@@ -6,7 +6,7 @@ struct WarnUserView: View {
     @Environment(\.dismiss) private var dismiss
     let userID: String
     let userName: String
-    let reportID: UUID?
+    let reportID: String?
 
     @State private var message = ""
     @State private var isSending = false
@@ -21,7 +21,7 @@ struct WarnUserView: View {
             if isSent {
                 AdminResultView(tag: "Sent", tagStyle: .success,
                                 title: "Warning sent to \(userName)",
-                                message: "The warning has been added to the member's moderation history.",
+                                message: "The member will see the warning the next time they open ActiveHub. It is also saved in their moderation history.",
                                 buttonTitle: reportID == nil ? "Back to user" : "Back to report") {
                     dismiss()
                 }
@@ -41,7 +41,7 @@ struct WarnUserView: View {
                     Text("\(userName) · Member")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.textPrimary)
-                    Text("The member will see this message in their account.")
+                    Text("The member will see this message the next time they open the app.")
                         .font(.caption)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -77,6 +77,10 @@ struct WarnUserView: View {
 
                 Button("Cancel") { dismiss() }
                     .buttonStyle(.outline)
+
+                if let error = admin.errorMessage {
+                    ErrorBanner(message: error)
+                }
             }
             .padding(Theme.screenPadding)
             .formWidth()

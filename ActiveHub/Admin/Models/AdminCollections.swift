@@ -4,6 +4,12 @@ import Foundation
 // The admin also reads and writes the shared users and coachApplications collections
 // from Shared/Models/Collections.swift.
 enum AdminCollections {
+    // reports/{postId}: one document per reported post (Feature 8 adds them with MemberModerationService.reportPost)
+    static let reports = "reports"
+    // libraryItems/{itemId}: the exercises and foods members can search
+    static let libraryItems = "libraryItems"
+    // dailyActivity/{yyyy-MM-dd}: userIDs = everyone who opened the app that day (for the Active members chart)
+    static let dailyActivity = "dailyActivity"
     // users/{uid}/moderationHistory/{entryId}: every warning, suspension and restore for that account
     static let moderationHistory = "moderationHistory"
 
@@ -13,4 +19,5 @@ enum AdminCollections {
     static let suspensionReason = "suspensionReason"
     static let suspendedAt = "suspendedAt"
     static let suspendedUntil = "suspendedUntil"   // missing = permanent
+    static let pendingWarning = "pendingWarning"   // { message, createdAt }, cleared when the member reads it
 }

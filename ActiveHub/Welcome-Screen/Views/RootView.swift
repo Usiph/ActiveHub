@@ -41,8 +41,8 @@ struct RootView: View {
                 CoachRejectedView()
             case .main(let role):
                 switch role {
-                case .member: MemberTabView()
-                case .coach: CoachTabView()
+                case .member: MemberTabView().moderationNotices()   // Feature 10: admin warnings
+                case .coach: CoachTabView().moderationNotices()
                 case .admin: AdminTabView()
                 }
             }

@@ -25,7 +25,15 @@ struct AdminLibraryView: View {
                 }
                 .buttonStyle(.main)
 
-                if items.isEmpty {
+                if let error = admin.errorMessage {
+                    ErrorBanner(message: error)
+                }
+
+                if admin.isLoading && admin.libraryItems.isEmpty {
+                    ProgressView("Loading library...")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                } else if items.isEmpty {
                     Text("No \(kind.pluralTitle.lowercased()) match your search.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
@@ -46,7 +54,7 @@ struct AdminLibraryView: View {
                     .background(Theme.bgCard, in: .rect(cornerRadius: Theme.cornerRadius))
                 }
 
-                Text("Sample items for now. They will be saved to Firestore in the second half.")
+                Text("Hidden items stay in the library but members can't find them when they search.")
                     .font(.caption)
                     .foregroundStyle(Theme.textSecondary)
             }
@@ -55,6 +63,7 @@ struct AdminLibraryView: View {
         }
         .background(Theme.bgScreen)
         .navigationTitle("Library")
+        .refreshable { await admin.reload() }
     }
 
     private func libraryRow(_ item: LibraryItem) -> some View {

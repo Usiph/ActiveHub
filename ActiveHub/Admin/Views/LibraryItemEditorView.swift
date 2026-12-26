@@ -4,15 +4,16 @@ import SwiftUI
 struct LibraryItemEditorView: View {
     @Environment(AdminViewModel.self) private var admin
     @Environment(\.dismiss) private var dismiss
-    let itemID: UUID?
+    let itemID: String?
 
     @State private var draft: LibraryItem
     @State private var hasLoaded = false
     @State private var confirmDelete = false
+    @State private var isWorking = false
 
     private let nameLimit = 40
 
-    init(itemID: UUID?, kind: LibraryKind) {
+    init(itemID: String?, kind: LibraryKind) {
         self.itemID = itemID
         _draft = State(initialValue: LibraryItem(kind: kind, name: "", category: kind.categories[0], details: ""))
     }
@@ -74,17 +75,26 @@ struct LibraryItemEditorView: View {
                 }
                 .cardStyle()
 
-                Button("Save item") {
-                    draft.name = trimmedName
-                    admin.saveLibraryItem(draft)
-                    dismiss()
+                if let error = admin.errorMessage {
+                    ErrorBanner(message: error)
+                }
+
+                Button {
+                    Task { await save() }
+                } label: {
+                    if isWorking {
+                        ProgressView().tint(Theme.textInverse)
+                    } else {
+                        Text("Save item")
+                    }
                 }
                 .buttonStyle(.main)
-                .disabled(trimmedName.isEmpty)
+                .disabled(trimmedName.isEmpty || isWorking)
 
                 if !isNew {
                     Button("Delete item") { confirmDelete = true }
                         .buttonStyle(.adminDanger)
+                        .disabled(isWorking)
                 }
             }
             .padding(Theme.screenPadding)
@@ -97,12 +107,28 @@ struct LibraryItemEditorView: View {
         .onAppear(perform: loadItem)
         .alert("Delete \(draft.name)?", isPresented: $confirmDelete) {
             Button("Delete item", role: .destructive) {
-                admin.deleteLibraryItem(draft)
-                dismiss()
+                Task { await delete() }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This item will be removed from member search. Existing diary and workout logs keep their saved values.")
+        }
+    }
+
+    private func save() async {
+        isWorking = true
+        defer { isWorking = false }
+        draft.name = trimmedName
+        if await admin.saveLibraryItem(draft) {
+            dismiss()
+        }
+    }
+
+    private func delete() async {
+        isWorking = true
+        defer { isWorking = false }
+        if await admin.deleteLibraryItem(draft) {
+            dismiss()
         }
     }
 

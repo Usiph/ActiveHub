@@ -7,10 +7,10 @@ enum AdminRoute: Hashable {
     case users
     case coachApprovals
     case library
-    case report(UUID)
+    case report(String)
     case userDetail(String)
-    case warnUser(userID: String, name: String, reportID: UUID?)
+    case warnUser(userID: String, name: String, reportID: String?)
     case coachReview(CoachRequest)
-    case libraryItem(UUID)
+    case libraryItem(String)
     case newLibraryItem(LibraryKind)
 }

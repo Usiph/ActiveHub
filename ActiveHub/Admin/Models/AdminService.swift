@@ -57,18 +57,102 @@ enum AdminService {
         try await addHistory(userID: userID, kind: .restore, detail: "Suspension lifted by admin")
     }
 
+    /// Counts the warning and leaves it for the member, who sees it the next time they open the app.
     static func warn(userID: String, message: String) async throws {
-        try await userRef(userID).setData([AdminCollections.warningCount: FieldValue.increment(Int64(1))], merge: true)
+        try await userRef(userID).setData([
+            AdminCollections.warningCount: FieldValue.increment(Int64(1)),
+            AdminCollections.pendingWarning: [
+                "message": message,
+                "createdAt": Timestamp(date: Date())
+            ]
+        ], merge: true)
         try await addHistory(userID: userID, kind: .warning, detail: message)
     }
 
-    private static func addHistory(userID: String, kind: ModerationEntry.Kind, detail: String) async throws {
+    static func addHistory(userID: String, kind: ModerationEntry.Kind, detail: String) async throws {
         let entry: [String: Any] = [
             "kind": kind.rawValue,
             "detail": detail,
             "createdAt": Timestamp(date: Date())
         ]
         _ = try await userRef(userID).collection(AdminCollections.moderationHistory).addDocument(data: entry)
+    }
+
+    // MARK: Reports
+
+    private static var reportsCollection: CollectionReference {
+        db.collection(AdminCollections.reports)
+    }
+
+    static func loadReports() async throws -> [PostReport] {
+        let snapshot = try await reportsCollection.getDocuments()
+        return snapshot.documents.compactMap { PostReport(id: $0.documentID, document: $0.data()) }
+    }
+
+    /// Closes a report. For "Remove post" the post itself is deleted too, using the
+    /// path Feature 8 saved with the report.
+    static func resolveReport(_ report: PostReport, outcome: ReportOutcome) async throws {
+        if outcome == .postRemoved, let path = report.postPath, isDocumentPath(path) {
+            try await db.document(path).delete()
+        }
+        try await reportsCollection.document(report.id).setData([
+            "status": ReportStatus.resolved.key,
+            "outcome": outcome.rawValue,
+            "resolvedAt": Timestamp(date: Date())
+        ], merge: true)
+    }
+
+    /// A document path has an even number of parts: collection/document(/collection/document...).
+    private static func isDocumentPath(_ path: String) -> Bool {
+        let parts = path.split(separator: "/")
+        return !parts.isEmpty && parts.count % 2 == 0
+    }
+
+    // MARK: Library
+
+    private static var libraryCollection: CollectionReference {
+        db.collection(AdminCollections.libraryItems)
+    }
+
+    static func loadLibrary() async throws -> [LibraryItem] {
+        let snapshot = try await libraryCollection.getDocuments()
+        return snapshot.documents.compactMap { LibraryItem(id: $0.documentID, document: $0.data()) }
+    }
+
+    static func saveLibraryItem(_ item: LibraryItem) async throws {
+        try await libraryCollection.document(item.id).setData(item.document)
+    }
+
+    static func deleteLibraryItem(id: String) async throws {
+        try await libraryCollection.document(id).delete()
+    }
+
+    // MARK: First start
+
+    /// Uploads the sample reports and the starter library in one batch.
+    static func uploadStartingData(reports: [PostReport], library: [LibraryItem]) async throws {
+        let batch = db.batch()
+        for report in reports {
+            batch.setData(report.document, forDocument: reportsCollection.document(report.id))
+        }
+        for item in library {
+            batch.setData(item.document, forDocument: libraryCollection.document(item.id))
+        }
+        try await batch.commit()
+    }
+
+    // MARK: Activity
+
+    /// How many people opened the app on each day, from dailyActivity/{yyyy-MM-dd}.
+    static func loadActiveCounts(for days: [Date]) async throws -> [Date: Int] {
+        var counts: [Date: Int] = [:]
+        for day in days {
+            let snapshot = try await db.collection(AdminCollections.dailyActivity)
+                .document(MemberModerationService.dayKey(for: day))
+                .getDocument()
+            counts[day] = (snapshot.data()?["userIDs"] as? [String])?.count ?? 0
+        }
+        return counts
     }
 
     // MARK: Coach approvals

@@ -18,7 +18,15 @@ struct AdminReportsView: View {
                     }
                 }
 
-                if list.isEmpty {
+                if let error = admin.errorMessage {
+                    ErrorBanner(message: error)
+                }
+
+                if admin.isLoading && admin.reports.isEmpty {
+                    ProgressView("Loading reports...")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 24)
+                } else if list.isEmpty {
                     Text(status == .open ? "No open reports. Nice and quiet." : "No resolved reports yet.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
@@ -32,16 +40,13 @@ struct AdminReportsView: View {
                         .buttonStyle(.plain)
                     }
                 }
-
-                Text("These are sample reports. Real ones will come from Community posts (Feature 8).")
-                    .font(.caption)
-                    .foregroundStyle(Theme.textSecondary)
             }
             .padding(Theme.screenPadding)
             .formWidth()
         }
         .background(Theme.bgScreen)
         .navigationTitle("Reports")
+        .refreshable { await admin.reload() }
     }
 }
 
@@ -52,10 +57,15 @@ struct ReportCard: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 6) {
-                if report.status == .open {
-                    AdminStatusTag(text: report.reason.title, style: .warning)
-                } else {
-                    AdminStatusTag(text: "Resolved", style: .success)
+                HStack(spacing: 6) {
+                    if report.status == .open {
+                        AdminStatusTag(text: report.reason.title, style: .warning)
+                    } else {
+                        AdminStatusTag(text: "Resolved", style: .success)
+                    }
+                    if report.isSample {
+                        AdminStatusTag(text: "Sample", style: .neutral)
+                    }
                 }
                 Text(report.postText)
                     .font(.subheadline.weight(.semibold))
