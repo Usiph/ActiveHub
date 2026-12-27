@@ -6,10 +6,11 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct AddFriendView: View {
     @State var viewModel: FriendsViewModel
-    @State private var showCode = false
+    @State private var copied = false
     @FocusState private var codeFocused: Bool
 
     var body: some View {
@@ -90,9 +91,6 @@ struct AddFriendView: View {
                 .padding(14)
                 .background(Theme.brandTint, in: .rect(cornerRadius: 14))
         }
-        .sheet(isPresented: $showCode) {
-            FriendCodeSheet(code: viewModel.myCode)
-        }
         .task { await viewModel.load() }
     }
 
@@ -113,12 +111,15 @@ struct AddFriendView: View {
 
             HStack(spacing: 10) {
                 Button {
-                    showCode = true
+                    UIPasteboard.general.string = viewModel.myCode
+                    copied = true
                 } label: {
-                    OutlineChip(title: "View code", systemImage: "qrcode")
+                    OutlineChip(title: copied ? "Copied" : "Copy code",
+                                systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 .buttonStyle(.plain)
                 .disabled(viewModel.myCode.isEmpty)
+                .sensoryFeedback(.success, trigger: copied)
 
                 if !viewModel.myCode.isEmpty {
                     ShareLink(item: "Add me on ActiveHub with my friend code \(viewModel.myCode)") {

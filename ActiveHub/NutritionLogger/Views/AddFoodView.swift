@@ -43,7 +43,7 @@ struct AddFoodView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     SectionCaption("Choose how to add it")
 
-                    // Feature 4, later: a "Scan barcode" row goes here (Figma: ScanBarcode).
+                    // Feature 4, later: a "Scan barcode"
 
                     NavigationLink {
                         FoodSearchView(viewModel: viewModel, meal: meal, onFinish: onFinish)
