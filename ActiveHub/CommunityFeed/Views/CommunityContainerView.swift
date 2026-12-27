@@ -48,9 +48,7 @@ struct CommunityContainerView: View {
             case .groups:
                 GroupsView()   // Feature 8
             case .challenges:
-                // Feature 7: replace with your own code view
-                PlaceholderScreen(title: "Challenges", owner: "Feature 7",
-                                  systemImage: "trophy")
+                ChallengesView()   // Feature 7
             case .friends:
                 FriendsView(viewModel: friendsViewModel)   // Feature 8
             }
