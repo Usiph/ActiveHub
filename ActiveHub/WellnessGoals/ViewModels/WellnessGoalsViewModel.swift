@@ -392,7 +392,12 @@ final class WellnessGoalsViewModel {
         }
     }
 
+    // the view sets this, so the profile kept in memory by Feature 1 changes too
+    // (without it Edit Profile shows the old weight until the app restarts)
+    var onProfileUpdate: (([String: Any]) -> Void)?
+
     private func updateProfile(_ fields: [String: Any]) {
+        onProfileUpdate?(fields)
         guard service.isAvailable else { return }
         Task {
             try? await service.updateProfile(fields)

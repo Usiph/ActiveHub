@@ -2,6 +2,7 @@ import SwiftUI
 
 struct WellnessGoalsView: View {
     @State private var viewModel = WellnessGoalsViewModel()
+    @Environment(AuthViewModel.self) private var auth
     @State private var showCustomWater = false
 
     // these get bigger when the user makes the text bigger
@@ -67,6 +68,10 @@ struct WellnessGoalsView: View {
         }
         // load the saved data from Firestore when the screen opens
         .task {
+            viewModel.onProfileUpdate = { fields in
+                if let weight = fields["weightKg"] as? Double { auth.appUser?.weightKg = weight }
+                if let goal = fields["goalWeightKg"] as? Double { auth.appUser?.goalWeightKg = goal }
+            }
             await viewModel.load()
         }
         .onAppear { isOnScreen = true }
@@ -416,11 +421,13 @@ struct WellnessGoalsView: View {
     NavigationStack {
         WellnessGoalsView()
     }
+    .environment(AuthViewModel())
 }
 
 #Preview("Dark") {
     NavigationStack {
         WellnessGoalsView()
     }
+    .environment(AuthViewModel())
     .preferredColorScheme(.dark)
 }
