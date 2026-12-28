@@ -3,10 +3,13 @@ import Foundation
 import SwiftUI
 
 /// The filter chips on the History screen.
+/// The filter chips on the History screen: All plus every workout type the plan has.
 enum HistoryFilter: String, CaseIterable, Identifiable {
     case all = "All"
     case strength = "Strength"
     case cardio = "Cardio"
+    case yoga = "Yoga"
+    case other = "Other"
 
     var id: String { rawValue }
 
@@ -15,6 +18,8 @@ enum HistoryFilter: String, CaseIterable, Identifiable {
         case .all: return true
         case .strength: return type == .strength
         case .cardio: return type == .cardio
+        case .yoga: return type == .yoga
+        case .other: return type == .other
         }
     }
 }

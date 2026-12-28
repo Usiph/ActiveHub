@@ -135,8 +135,14 @@ struct PlannedWorkoutDetailView: View {
                             .buttonStyle(WSPrimaryButtonStyle())
                             .disabled(true)
                     case .today:
-                        Button("Start workout", action: onStart)
-                            .buttonStyle(WSPrimaryButtonStyle())
+                        if viewModel.hasTimePassed(workout) {
+                            Button("Workout time has passed") {}
+                                .buttonStyle(WSPrimaryButtonStyle())
+                                .disabled(true)
+                        } else {
+                            Button("Start workout", action: onStart)
+                                .buttonStyle(WSPrimaryButtonStyle())
+                        }
                     case .upcoming:
                         Button("Start workout") { showOnlyTodayAlert = true }
                             .buttonStyle(WSPrimaryButtonStyle())

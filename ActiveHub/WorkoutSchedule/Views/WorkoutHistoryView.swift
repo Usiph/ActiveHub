@@ -21,12 +21,15 @@ struct WorkoutHistoryView: View {
             VStack(alignment: .leading, spacing: 16) {
                 WSBackHeader(title: "History")
 
-                HStack(spacing: 8) {
-                    ForEach(HistoryFilter.allCases) { filter in
-                        WSFilterChip(title: filter.rawValue, isSelected: history.filter == filter) {
-                            history.filter = filter
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(HistoryFilter.allCases) { filter in
+                            WSFilterChip(title: filter.rawValue, isSelected: history.filter == filter) {
+                                history.filter = filter
+                            }
                         }
                     }
+                    .padding(.vertical, 1)
                 }
 
                 weekPicker(summary: history.summary(of: sessions))

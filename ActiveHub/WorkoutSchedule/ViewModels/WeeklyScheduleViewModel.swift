@@ -169,6 +169,19 @@ final class WeeklyScheduleViewModel: ObservableObject {
         status(of: date(for: workout))
     }
 
+    /// How long after a workout's planned end it can still be started (a late start).
+    static let lateStartMinutes = 60
+
+    /// True when today's workout is already over: its time plus its duration plus
+    /// one hour has passed. Past days are already locked; this locks past times today.
+    func hasTimePassed(_ workout: PlannedWorkout, now: Date = Date()) -> Bool {
+        guard status(of: workout) == .today,
+              let start = calendar.date(bySettingHour: workout.hour, minute: workout.minute,
+                                        second: 0, of: today) else { return false }
+        let latest = start.addingTimeInterval(Double(workout.durationMinutes + Self.lateStartMinutes) * 60)
+        return now > latest
+    }
+
     func add(_ workout: PlannedWorkout) {
         workouts.append(workout)
         persist { try await $0.saveWorkout(workout) }

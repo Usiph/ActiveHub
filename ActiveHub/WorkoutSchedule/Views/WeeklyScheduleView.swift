@@ -175,10 +175,16 @@ struct WeeklyScheduleView: View {
                 .buttonStyle(WSPrimaryButtonStyle())
                 .disabled(true)
         case .today:
-            Button("Start workout") {
-                path.append(.workoutLogger(plannedWorkoutID: workout.id))
+            if viewModel.hasTimePassed(workout) {
+                Button("Workout time has passed") {}
+                    .buttonStyle(WSPrimaryButtonStyle())
+                    .disabled(true)
+            } else {
+                Button("Start workout") {
+                    path.append(.workoutLogger(plannedWorkoutID: workout.id))
+                }
+                .buttonStyle(WSPrimaryButtonStyle())
             }
-            .buttonStyle(WSPrimaryButtonStyle())
         case .upcoming:
             Button("Start workout") {
                 showOnlyTodayAlert = true

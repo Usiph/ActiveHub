@@ -7,6 +7,7 @@ struct PlanWorkoutView: View {
     @ObservedObject var schedule: WeeklyScheduleViewModel
     @State private var showLibrary = false
     @State private var showPresets = false
+    @State private var confirmNoExercises = false
     @FocusState private var focusedField: Field?
     @Environment(\.dismiss) private var dismiss
 
@@ -18,23 +19,16 @@ struct PlanWorkoutView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                WSBackHeader(title: "Plan a workout")
+        VStack(spacing: 0) {
+            // The header stays at the top, so the form never scrolls up under the status bar
+            WSBackHeader(title: "Plan a workout")
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+                .background(WSTheme.screenBackground)
 
-                presetPicker
-                nameField
-                dayAndTime
-                typeChips
-                durationField
-                remindMeRow
-                saveAsPresetRow
-                exercisesSection
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 16)
+            formScroll
         }
-        .scrollDismissesKeyboard(.interactively)
         .background(WSTheme.screenBackground.ignoresSafeArea())
         .safeAreaInset(edge: .bottom) { saveBar }
         .toolbar(.hidden, for: .navigationBar)
@@ -55,6 +49,24 @@ struct PlanWorkoutView: View {
                 viewModel.apply(preset)
             }
         }
+    }
+
+    private var formScroll: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                presetPicker
+                nameField
+                dayAndTime
+                typeChips
+                durationField
+                remindMeRow
+                saveAsPresetRow
+                exercisesSection
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
+        }
+        .scrollDismissesKeyboard(.interactively)
     }
 
     // MARK: Presets
@@ -261,23 +273,40 @@ struct PlanWorkoutView: View {
 
     // MARK: Save
 
+    private func save() {
+        guard let workout = viewModel.makeWorkout() else { return }
+        schedule.add(workout)
+        if viewModel.saveAsPreset {
+            schedule.savePreset(from: workout)
+        }
+        dismiss()
+    }
+
     private var saveBar: some View {
         VStack(spacing: 10) {
-            Text(viewModel.validationMessage ?? "All set. Save it to your week.")
+            Text(viewModel.validationMessage
+                 ?? (viewModel.exercises.isEmpty
+                     ? "No exercises yet. You can still save and add them later."
+                     : "All set. Save it to your week."))
                 .font(.footnote)
                 .foregroundStyle(WSTheme.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             Button("Save to schedule") {
-                guard let workout = viewModel.makeWorkout() else { return }
-                schedule.add(workout)
-                if viewModel.saveAsPreset {
-                    schedule.savePreset(from: workout)
+                if viewModel.exercises.isEmpty {
+                    confirmNoExercises = true
+                } else {
+                    save()
                 }
-                dismiss()
             }
             .buttonStyle(WSPrimaryButtonStyle())
             .disabled(!viewModel.canSave)
+            .alert("Save without exercises?", isPresented: $confirmNoExercises) {
+                Button("Save anyway") { save() }
+                Button("Add exercises", role: .cancel) { showLibrary = true }
+            } message: {
+                Text("This workout has no exercises yet. You can add them now, or save it and add them later.")
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 10)
