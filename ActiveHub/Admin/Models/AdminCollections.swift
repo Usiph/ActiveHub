@@ -20,4 +20,5 @@ enum AdminCollections {
     static let suspendedAt = "suspendedAt"
     static let suspendedUntil = "suspendedUntil"   // missing = permanent
     static let pendingWarning = "pendingWarning"   // { message, createdAt }, cleared when the member reads it
+    static let contentRemovedNotice = "contentRemovedNotice" // { contentType, contentText, reason, createdAt }, cleared when read
 }

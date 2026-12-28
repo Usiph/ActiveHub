@@ -7,7 +7,6 @@ struct AdminUserDetailView: View {
     let userID: String
 
     @State private var history: [ModerationEntry] = []
-    @State private var showSuspend = false
     @State private var confirmRestore = false
     @State private var restoredName: String?
 
@@ -27,9 +26,15 @@ struct AdminUserDetailView: View {
         .navigationTitle("User details")
         .navigationBarTitleDisplayMode(.inline)
         .hidesTabBar()
-        .task(id: admin.user(withID: userID)?.warningCount) {
+        .task(id: historyKey) {
             history = await admin.history(forUserID: userID)
         }
+    }
+
+    /// Changes after a warning, suspension or restore, so the history is read again.
+    private var historyKey: String {
+        guard let user = admin.user(withID: userID) else { return "" }
+        return "\(user.warningCount)-\(user.suspensionCount)-\(user.accountStatus.rawValue)"
     }
 
     private func content(for user: AdminUser) -> some View {
@@ -111,20 +116,16 @@ struct AdminUserDetailView: View {
                     Button("Restore account") { confirmRestore = true }
                         .buttonStyle(.outline)
                 } else {
-                    Button("Suspend user") { showSuspend = true }
-                        .buttonStyle(.adminDanger)
+                    NavigationLink(value: AdminRoute.suspendUser(userID: user.id)) {
+                        Text("Suspend user")
+                    }
+                    .buttonStyle(.adminDanger)
                 }
             }
             .padding(Theme.screenPadding)
             .formWidth()
         }
         .background(Theme.bgScreen)
-        .sheet(isPresented: $showSuspend) {
-            SuspendUserSheet(user: user) {
-                Task { history = await admin.history(forUserID: user.id) }
-            }
-            .environment(admin)
-        }
         .alert("Restore \(user.displayName)?", isPresented: $confirmRestore) {
             Button("Restore") {
                 Task {

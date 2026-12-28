@@ -28,6 +28,8 @@ private struct AdminDestinationView: View {
             AdminUserDetailView(userID: id)
         case .warnUser(let userID, let name, let reportID):
             WarnUserView(userID: userID, userName: name, reportID: reportID)
+        case .suspendUser(let userID):
+            SuspendUserView(userID: userID)
         case .coachReview(let request):
             CoachReviewView(request: request)
         case .libraryItem(let id):

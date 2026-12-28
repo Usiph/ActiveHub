@@ -84,13 +84,14 @@ enum AdminUserFilter: String, CaseIterable, Identifiable {
 /// One line in a user's moderation history.
 struct ModerationEntry: Identifiable, Hashable {
     enum Kind: String {
-        case warning, suspension, restore
+        case warning, suspension, restore, contentRemoved
 
         var title: String {
             switch self {
             case .warning: return "Warning issued"
             case .suspension: return "Suspended"
             case .restore: return "Account restored"
+            case .contentRemoved: return "Content removed"
             }
         }
     }

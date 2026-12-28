@@ -91,15 +91,30 @@ enum AdminService {
 
     /// Closes a report. For "Remove post" the post itself is deleted too, using the
     /// path Feature 8 saved with the report.
-    static func resolveReport(_ report: PostReport, outcome: ReportOutcome) async throws {
+    static func resolveReport(_ report: PostReport, outcome: ReportOutcome, authorWarned: Bool = false) async throws {
         if outcome == .postRemoved, let path = report.postPath, isDocumentPath(path) {
             try await db.document(path).delete()
         }
         try await reportsCollection.document(report.id).setData([
             "status": ReportStatus.resolved.key,
             "outcome": outcome.rawValue,
+            "authorWarned": authorWarned,
             "resolvedAt": Timestamp(date: Date())
         ], merge: true)
+    }
+
+    /// Tells the author their post or comment was removed. They see it the next time they open the app.
+    static func notifyContentRemoved(userID: String, report: PostReport) async throws {
+        try await userRef(userID).setData([
+            AdminCollections.contentRemovedNotice: [
+                "contentType": report.contentType.rawValue,
+                "contentText": report.postText,
+                "reason": report.reason.title,
+                "createdAt": Timestamp(date: Date())
+            ]
+        ], merge: true)
+        try await addHistory(userID: userID, kind: .contentRemoved,
+                             detail: "\(report.contentType.title) removed for \(report.reason.title.lowercased()): \"\(report.postText)\"")
     }
 
     /// A document path has an even number of parts: collection/document(/collection/document...).

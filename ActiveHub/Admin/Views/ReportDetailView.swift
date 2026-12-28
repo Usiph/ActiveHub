@@ -1,15 +1,17 @@
 import SwiftUI
 
-/// "Report details": the reported post and the three actions.
+/// "Report details": the reported post or comment and the three actions.
 struct ReportDetailView: View {
     @Environment(AdminViewModel.self) private var admin
     @Environment(\.dismiss) private var dismiss
     let reportID: String
 
-    @State private var confirmRemove = false
+    @State private var showRemoveSheet = false
     @State private var confirmDismiss = false
     @State private var isWorking = false
     @State private var finishedOutcome: ReportOutcome?
+    @State private var removedWithWarning = false
+    @State private var removedType: ReportContentType = .post
 
     var body: some View {
         Group {
@@ -70,7 +72,7 @@ struct ReportDetailView: View {
                     ProgressView()
                         .frame(maxWidth: .infinity)
                 } else if report.status == .open {
-                    Button("Remove post") { confirmRemove = true }
+                    Button("Remove \(report.contentType.lowercased)") { showRemoveSheet = true }
                         .buttonStyle(.adminDanger)
 
                     NavigationLink(value: AdminRoute.warnUser(userID: report.authorID,
@@ -87,7 +89,8 @@ struct ReportDetailView: View {
                         Text("Decision")
                             .foregroundStyle(Theme.textSecondary)
                         Spacer()
-                        AdminStatusTag(text: outcome.title, style: .success)
+                        AdminStatusTag(text: outcome == .postRemoved ? report.outcomeTitle : outcome.title,
+                                       style: .success)
                     }
                     .cardStyle()
                 }
@@ -96,13 +99,13 @@ struct ReportDetailView: View {
             .formWidth()
         }
         .background(Theme.bgScreen)
-        .alert("Remove this reported post?", isPresented: $confirmRemove) {
-            Button("Remove post", role: .destructive) {
-                Task { await resolve(report, .postRemoved) }
+        .sheet(isPresented: $showRemoveSheet) {
+            RemoveContentSheet(report: report) { warned in
+                removedType = report.contentType
+                removedWithWarning = warned
+                finishedOutcome = .postRemoved
             }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This will delete the post from the community and notify the people who reported it.")
+            .environment(admin)
         }
         .alert("Dismiss this report?", isPresented: $confirmDismiss) {
             Button("Dismiss report", role: .destructive) {
@@ -126,9 +129,13 @@ struct ReportDetailView: View {
     private func result(for outcome: ReportOutcome) -> some View {
         switch outcome {
         case .postRemoved:
-            AdminResultView(tag: "Post removed", tagStyle: .success,
-                            title: "Post removed successfully",
-                            message: "The reported content was removed. Members who reported it will be notified of the moderator's decision.",
+            AdminResultView(tag: "\(removedType.title) removed", tagStyle: .success,
+                            title: removedWithWarning
+                                ? "\(removedType.title) removed and user warned"
+                                : "\(removedType.title) removed successfully",
+                            message: removedWithWarning
+                                ? "The \(removedType.lowercased) was deleted. The author will be told it was removed and will see your warning the next time they open ActiveHub."
+                                : "The \(removedType.lowercased) was deleted. The author will be told it was removed the next time they open ActiveHub.",
                             buttonTitle: "Back to reports") { dismiss() }
         case .dismissed:
             AdminResultView(tag: "Report dismissed", tagStyle: .success,

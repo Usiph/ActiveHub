@@ -224,7 +224,36 @@ final class AdminViewModel {
         reports.first { $0.id == id }
     }
 
-    /// Remove post, Warn user or Dismiss report.
+    /// Removes the reported post or comment, tells the author, and warns them too
+    /// when a warning message is given. Sample authors are not real accounts, so
+    /// they get no notice or warning.
+    func removeContent(_ report: PostReport, warningMessage: String?) async -> Bool {
+        let isRealAuthor = user(withID: report.authorID) != nil
+        let warning = warningMessage?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let warns = isRealAuthor && !warning.isEmpty
+        do {
+            try await AdminService.resolveReport(report, outcome: .postRemoved, authorWarned: !warning.isEmpty)
+            if isRealAuthor {
+                try await AdminService.notifyContentRemoved(userID: report.authorID, report: report)
+            }
+            if warns {
+                try await AdminService.warn(userID: report.authorID, message: warning)
+                updateUser(report.authorID) { $0.warningCount += 1 }
+            }
+            if let index = reports.firstIndex(where: { $0.id == report.id }) {
+                reports[index].status = .resolved
+                reports[index].outcome = .postRemoved
+                reports[index].authorWarned = !warning.isEmpty
+                reports[index].resolvedAt = Date()
+            }
+            return true
+        } catch {
+            errorMessage = "Couldn't remove the \(report.contentType.lowercased). Try again."
+            return false
+        }
+    }
+
+    /// Warn user or Dismiss report.
     func resolve(_ report: PostReport, outcome: ReportOutcome) async -> Bool {
         do {
             try await AdminService.resolveReport(report, outcome: outcome)

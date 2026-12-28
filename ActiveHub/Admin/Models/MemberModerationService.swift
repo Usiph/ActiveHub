@@ -1,8 +1,9 @@
 import FirebaseFirestore
 import Foundation
 
-/// A warning the admin sent that the member has not read yet.
-struct PendingWarning: Equatable {
+/// Something the admin wants the member to read: a warning, or that their content was removed.
+struct ModerationNotice: Equatable {
+    let title: String
     let message: String
     let createdAt: Date
 }
@@ -20,9 +21,11 @@ enum MemberModerationService {
     /// and the same member reporting twice only counts once.
     /// - Parameters:
     ///   - postPath: where the post is saved, e.g. "posts/\(postID)", so the admin's Remove post can delete it.
+    ///   - contentType: .post or .comment (comments use the comment's id and path).
     static func reportPost(postID: String, postPath: String, postText: String,
                            authorID: String, authorName: String,
-                           reason: ModerationReason, reporterID: String) async throws {
+                           reason: ModerationReason, reporterID: String,
+                           contentType: ReportContentType = .post) async throws {
         let reference = db.collection(AdminCollections.reports).document(postID)
         let snapshot = try await reference.getDocument()
 
@@ -43,7 +46,8 @@ enum MemberModerationService {
                 "createdAt": Timestamp(date: Date()),
                 "lastReportedAt": Timestamp(date: Date()),
                 "status": ReportStatus.open.key,
-                "isSample": false
+                "isSample": false,
+                "contentType": contentType.rawValue
             ])
         }
     }
@@ -93,20 +97,43 @@ enum MemberModerationService {
                 (data[AdminCollections.suspendedUntil] as? Timestamp)?.dateValue())
     }
 
-    // MARK: Warnings
+    // MARK: Warnings and removed content
 
-    static func pendingWarning(userID: String) async -> PendingWarning? {
-        guard let data = try? await db.collection(Collections.users).document(userID).getDocument().data(),
-              let warning = data[AdminCollections.pendingWarning] as? [String: Any],
-              let message = warning["message"] as? String else { return nil }
-        let date = (warning["createdAt"] as? Timestamp)?.dateValue() ?? Date()
-        return PendingWarning(message: message, createdAt: date)
+    /// Everything the admin left for this person: a removed post or comment and/or a warning.
+    static func pendingNotices(userID: String) async -> [ModerationNotice] {
+        guard let data = try? await db.collection(Collections.users).document(userID).getDocument().data() else {
+            return []
+        }
+        var notices: [ModerationNotice] = []
+
+        if let removed = data[AdminCollections.contentRemovedNotice] as? [String: Any] {
+            let type = ReportContentType(rawValue: removed["contentType"] as? String ?? "") ?? .post
+            let text = removed["contentText"] as? String ?? ""
+            let reason = removed["reason"] as? String ?? "breaking the community guidelines"
+            let date = (removed["createdAt"] as? Timestamp)?.dateValue() ?? Date()
+            notices.append(ModerationNotice(
+                title: "Your \(type.lowercased) was removed",
+                message: "Your \(type.lowercased) \"\(text)\" was removed for \(reason.lowercased()) on \(AdminFormat.day(date)).",
+                createdAt: date))
+        }
+
+        if let warning = data[AdminCollections.pendingWarning] as? [String: Any],
+           let message = warning["message"] as? String {
+            let date = (warning["createdAt"] as? Timestamp)?.dateValue() ?? Date()
+            notices.append(ModerationNotice(
+                title: "A warning from the ActiveHub team",
+                message: "\(message)\n\nSent \(AdminFormat.day(date)). Repeated problems can lead to a suspension.",
+                createdAt: date))
+        }
+        return notices
     }
 
-    /// The member has read the warning. It stays in their moderation history.
-    static func clearPendingWarning(userID: String) async {
-        try? await db.collection(Collections.users).document(userID)
-            .updateData([AdminCollections.pendingWarning: FieldValue.delete()])
+    /// The person has read the notices. They stay in their moderation history.
+    static func clearNotices(userID: String) async {
+        try? await db.collection(Collections.users).document(userID).updateData([
+            AdminCollections.pendingWarning: FieldValue.delete(),
+            AdminCollections.contentRemovedNotice: FieldValue.delete()
+        ])
     }
 
     // MARK: Activity

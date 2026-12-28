@@ -5,7 +5,6 @@ struct AdminUsersView: View {
     @Environment(AdminViewModel.self) private var admin
     @State private var search = ""
     @State private var filter: AdminUserFilter = .all
-    @State private var userToSuspend: AdminUser?
     @State private var userToRestore: AdminUser?
     @State private var successMessage: String?
 
@@ -56,12 +55,6 @@ struct AdminUsersView: View {
         .background(Theme.bgScreen)
         .navigationTitle(filter == .coaches ? "Coaches" : (filter == .members ? "Members" : "Users"))
         .refreshable { await admin.reload() }
-        .sheet(item: $userToSuspend) { user in
-            SuspendUserSheet(user: user) {
-                successMessage = "\(user.displayName) is suspended."
-            }
-            .environment(admin)
-        }
         .alert("Restore this account?",
                isPresented: Binding(get: { userToRestore != nil }, set: { if !$0 { userToRestore = nil } })) {
             Button("Restore") {
@@ -116,18 +109,24 @@ struct AdminUsersView: View {
 
             VStack(alignment: .trailing, spacing: 6) {
                 AdminStatusTag(text: user.statusTitle, style: user.statusStyle)
-                Button(user.isSuspended ? "Restore" : "Suspend") {
-                    if user.isSuspended {
-                        userToRestore = user
-                    } else {
-                        userToSuspend = user
+                if user.isSuspended {
+                    Button("Restore") { userToRestore = user }
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Theme.successText)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .overlay(Capsule().stroke(Theme.successText, lineWidth: 1))
+                } else {
+                    NavigationLink(value: AdminRoute.suspendUser(userID: user.id)) {
+                        Text("Suspend")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.dangerText)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .overlay(Capsule().stroke(Theme.dangerText, lineWidth: 1))
                     }
+                    .buttonStyle(.plain)
                 }
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(user.isSuspended ? Theme.successText : Theme.dangerText)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .overlay(Capsule().stroke(user.isSuspended ? Theme.successText : Theme.dangerText, lineWidth: 1))
             }
         }
         .padding(12)
