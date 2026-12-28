@@ -117,7 +117,7 @@ struct RecommendationEngine {
                 id: "goalReached", kind: .tip,
                 title: "You reached your goal weight!",
                 detail: "Set a new goal to keep going",
-                reason: String(format: "Your last weigh-in (%.1f kg) is at your goal of %.0f kg.", current, goal),
+                reason: "Your last weigh-in (\(WeightFormat.text(current))) is at your goal of \(WeightFormat.whole(goal)).",
                 buttonTitle: "Nice!",
             priority: .low)
         }
@@ -128,7 +128,7 @@ struct RecommendationEngine {
                 id: "gain", kind: .meal,
                 title: "Add a healthy snack",
                 detail: "Nuts, yogurt or a fruit smoothie",
-                reason: String(format: "Your goal (%.0f kg) is higher than your last weigh-in (%.1f kg).", goal, current),
+                reason: "Your goal (\(WeightFormat.whole(goal))) is higher than your last weigh-in (\(WeightFormat.text(current))).",
                 buttonTitle: "Add to log",
             priority: .medium)
         }
@@ -139,7 +139,7 @@ struct RecommendationEngine {
                 id: "strength", kind: .workout,
                 title: "20 minute strength session",
                 detail: "Helps you keep muscle while you lose weight",
-                reason: String(format: "You lost %.1f kg in the last 2 weeks. Nice work!", -change),
+                reason: "You lost \(WeightFormat.text(-change)) in the last 2 weeks. Nice work!",
                 buttonTitle: "Add to plan",
             priority: .low)
         }
@@ -150,7 +150,7 @@ struct RecommendationEngine {
             title: "Protein-rich lunch bowl",
             detail: "Keeps you full for longer",
             reason: change > 0
-                ? String(format: "Your weight went up %.1f kg in the last 2 weeks, and your goal is lower.", change)
+                ? "Your weight went up \(WeightFormat.text(change)) in the last 2 weeks, and your goal is lower."
                 : "Your weight stayed the same in the last 2 weeks, and your goal is lower.",
             buttonTitle: "Add to log",
             priority: change > 0 ? .high : .medium)

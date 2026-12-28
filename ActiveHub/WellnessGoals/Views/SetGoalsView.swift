@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SetGoalsView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     // the main screen's view model, so we can save the new goals into it
     let wellness: WellnessGoalsViewModel
 
@@ -14,6 +16,7 @@ struct SetGoalsView: View {
     }
 
     var body: some View {
+        let _ = useMetric
         Form {
             Section("Daily water goal") {
                 numberRow(value: $viewModel.waterLitres, unit: "L", keyboard: .decimalPad)
@@ -21,7 +24,7 @@ struct SetGoalsView: View {
             }
 
             Section("Goal weight") {
-                numberRow(value: $viewModel.goalWeightKg, unit: "kg", keyboard: .decimalPad)
+                numberRow(value: $viewModel.goalWeight, unit: viewModel.weightUnit, keyboard: .decimalPad)
                 errorText(viewModel.weightError)
 
                 Toggle("Target date", isOn: $viewModel.hasTargetDate.animation())

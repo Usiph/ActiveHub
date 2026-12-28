@@ -21,7 +21,7 @@ struct LogProgressView: View {
                     quickButtons
                     customField
 
-                    Text("This also updates your Wellness Goals for today, and every active \(viewModel.metric.title.lowercased()) challenge you're in.")
+                    Text("This also updates your Wellness Goals for today, and every active \(viewModel.metric.title.lowercased()) challenge you're in. \(viewModel.capText)")
                         .font(.footnote)
                         .foregroundStyle(Theme.textSecondary)
                         .multilineTextAlignment(.center)
@@ -31,7 +31,7 @@ struct LogProgressView: View {
                 .frame(maxWidth: .infinity)
             }
             .background(Theme.bgScreen)
-            .navigationTitle("Log \(viewModel.metric.title.lowercased())")
+            .navigationTitle(viewModel.metric.logAdds ? "Log \(viewModel.metric.title.lowercased())" : "Log last night's sleep")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -71,10 +71,21 @@ struct LogProgressView: View {
                 .contentTransition(.numericText())
 
             if let amount = viewModel.savedAmount {
-                Label("\(viewModel.label(for: amount)) added", systemImage: "checkmark.circle.fill")
+                Label(viewModel.metric.logAdds ? "\(viewModel.label(for: amount)) added" : "Saved \(viewModel.metric.format(amount))",
+                      systemImage: "checkmark.circle.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.successText)
                     .transition(.opacity)
+            }
+
+            if let counting = viewModel.countingText {
+                Label(counting, systemImage: "hourglass")
+                    .font(.footnote)
+                    .foregroundStyle(Theme.brandOnTint)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Theme.brandTint, in: .rect(cornerRadius: 10))
             }
         }
         .frame(maxWidth: .infinity)
@@ -110,7 +121,7 @@ struct LogProgressView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 10) {
                 TextField(viewModel.customPlaceholder, text: $viewModel.customText)
-                    .keyboardType(viewModel.metric == .water ? .decimalPad : .numberPad)
+                    .keyboardType(viewModel.metric == .steps ? .numberPad : .decimalPad)
                     .focused($customFocused)
                     .padding(12)
                     .background(Theme.bgCard, in: .rect(cornerRadius: 12))

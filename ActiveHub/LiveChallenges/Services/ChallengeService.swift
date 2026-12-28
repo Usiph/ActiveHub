@@ -127,23 +127,50 @@ final class ChallengeService {
         }
     }
 
-    // called by Feature 6 when today's water or steps change:
+    // called by Feature 6 when today's water, steps or sleep change:
     // updates today's number in every active challenge I'm in
-    func updateMyScores(dayID: String, water: Double, steps: Int) async {
+    // the raw number is saved; the daily cap is applied when the scores are counted
+    func updateMyScores(dayID: String, water: Double, steps: Int, sleep: Double) async {
         guard isAvailable, let challenges = try? await loadMyChallenges() else { return }
 
         for challenge in challenges where challenge.status == .active && challenge.includes(dayID: dayID) {
-            let value = challenge.metric == .water ? water : Double(steps)
-            try? await scoresRef(challenge.id).document(currentUserID).setData([
+            let value = challenge.metric.value(water: water, steps: steps, sleep: sleep)
+            let myScore = scoresRef(challenge.id).document(currentUserID)
+            try? await myScore.setData([
                 "days": [dayID: value],
                 "updatedAt": Timestamp(date: .now)
             ], merge: true)
+
+            if challenge.mode == .firstToTarget {
+                await checkIfReachedTarget(challenge, scoreRef: myScore)
+            }
+        }
+    }
+
+    // "First to" challenges: the first person over the target wins and the challenge ends
+    private func checkIfReachedTarget(_ challenge: Challenge, scoreRef: DocumentReference) async {
+        guard challenge.target > 0,
+              let data = try? await scoreRef.getDocument().data(),
+              let score = ChallengeScore(id: currentUserID, document: data),
+              score.reachedAt == nil,
+              score.total(in: challenge) >= challenge.target else { return }
+
+        try? await scoreRef.setData(["reachedAt": Timestamp(date: .now)], merge: true)
+
+        // a transaction, so if two people reach it at the same moment only the first one ends it
+        let challengeRef = challengesRef.document(challenge.id)
+        _ = try? await db.runTransaction { (transaction, _) -> Any? in
+            guard let snapshot = try? transaction.getDocument(challengeRef),
+                  snapshot.data()?["finishedAt"] == nil else { return nil }
+            transaction.updateData(["finishedAt": Timestamp(date: .now),
+                                    "winnerID": self.currentUserID], forDocument: challengeRef)
+            return nil
         }
     }
 
     // MARK: - Log from the challenge
 
-    // adds water (litres) or steps to today in Wellness Goals (Feature 6),
+    // adds water (litres) or steps, or sets sleep (hours), for today in Wellness Goals (Feature 6),
     // then updates my score in every active challenge. Returns today's new total.
     func logToday(metric: ChallengeMetric, amount: Double) async throws -> Double {
         let wellness = WellnessService()
@@ -160,20 +187,23 @@ final class ChallengeService {
                                 startWeightKg: lastDay?.startWeightKg ?? weight)
         }
 
+        // water and steps are added, sleep is set (it's one number for the night)
         switch metric {
         case .water: day.waterLitres = min(day.waterLitres + amount, 8)
         case .steps: day.steps = min(day.steps + Int(amount), 100_000)
+        case .sleep: day.sleepHours = min(max(amount, 0), 16)
         }
 
         try await wellness.saveToday(day)
-        await updateMyScores(dayID: wellness.dayID(for: .now), water: day.waterLitres, steps: day.steps)
-        return metric == .water ? day.waterLitres : Double(day.steps)
+        await updateMyScores(dayID: wellness.dayID(for: .now),
+                             water: day.waterLitres, steps: day.steps, sleep: day.sleepHours)
+        return metric.value(water: day.waterLitres, steps: day.steps, sleep: day.sleepHours)
     }
 
     // what I logged today, to show on the log sheet
     func todayValue(metric: ChallengeMetric) async -> Double {
         guard let today = try? await WellnessService().loadToday() else { return 0 }
-        return metric == .water ? today.waterLitres : Double(today.steps)
+        return metric.value(water: today.waterLitres, steps: today.steps, sleep: today.sleepHours)
     }
 
     // MARK: - Chat

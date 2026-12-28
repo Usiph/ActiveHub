@@ -2,6 +2,8 @@ import SwiftUI
 import Charts
 
 struct WeightHistoryView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     // the main screen's view model, it has the goals and the weigh-ins
     let wellness: WellnessGoalsViewModel
 
@@ -22,6 +24,7 @@ struct WeightHistoryView: View {
     }
 
     var body: some View {
+        let _ = useMetric
         Group {
             if sizeClass == .regular {
                 // iPad: chart on the left, list on the right
@@ -128,21 +131,21 @@ struct WeightHistoryView: View {
         Chart {
             ForEach(viewModel.shownEntries) { entry in
                 LineMark(x: .value("Date", entry.date, unit: .day),
-                         y: .value("Weight", entry.weightKg))
+                         y: .value("Weight", WeightFormat.display(entry.weightKg)))
                     .foregroundStyle(Theme.brandPrimary)
                     .interpolationMethod(.catmullRom)
 
                 PointMark(x: .value("Date", entry.date, unit: .day),
-                          y: .value("Weight", entry.weightKg))
+                          y: .value("Weight", WeightFormat.display(entry.weightKg)))
                     .foregroundStyle(Theme.brandPrimary)
             }
 
             // dashed line for the goal weight
-            RuleMark(y: .value("Goal", viewModel.goalWeight))
+            RuleMark(y: .value("Goal", WeightFormat.display(viewModel.goalWeight)))
                 .foregroundStyle(Theme.textSecondary)
                 .lineStyle(StrokeStyle(lineWidth: 1, dash: [5]))
                 .annotation(position: .top, alignment: .leading) {
-                    Text("Goal \(Int(viewModel.goalWeight)) kg")
+                    Text("Goal \(WeightFormat.whole(viewModel.goalWeight))")
                         .font(.caption2)
                         .foregroundStyle(Theme.textSecondary)
                 }
@@ -209,7 +212,7 @@ struct WeightHistoryView: View {
             Spacer()
 
             VStack(alignment: .trailing, spacing: 2) {
-                Text(String(format: "%.1f kg", entry.weightKg))
+                Text(WeightFormat.text(entry.weightKg))
                     .font(.body.weight(.semibold))
                     .foregroundStyle(Theme.textPrimary)
                 if let change = viewModel.changeFromPrevious(entry) {

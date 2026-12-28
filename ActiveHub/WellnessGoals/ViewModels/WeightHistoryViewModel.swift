@@ -57,24 +57,24 @@ final class WeightHistoryViewModel {
     var changeText: String {
         guard let first = shownEntries.first, let last = shownEntries.last,
               shownEntries.count > 1 else { return "-" }
-        return String(format: "%+.1f kg", last.weightKg - first.weightKg)
+        return WeightFormat.change(last.weightKg - first.weightKg)
     }
 
     var lowestText: String {
         guard let lowest = shownEntries.map(\.weightKg).min() else { return "-" }
-        return String(format: "%.1f kg", lowest)
+        return WeightFormat.text(lowest)
     }
 
     var highestText: String {
         guard let highest = shownEntries.map(\.weightKg).max() else { return "-" }
-        return String(format: "%.1f kg", highest)
+        return WeightFormat.text(highest)
     }
 
     // change from the weigh-in before this one, like "-0.8"
     func changeFromPrevious(_ entry: WeightEntry) -> String? {
         let all = wellness.weights
         guard let index = all.firstIndex(where: { $0.id == entry.id }), index > 0 else { return nil }
-        return String(format: "%+.1f", entry.weightKg - all[index - 1].weightKg)
+        return WeightFormat.changeNumber(entry.weightKg - all[index - 1].weightKg)
     }
 
     // MARK: - Actions

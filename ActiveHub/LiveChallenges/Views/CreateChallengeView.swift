@@ -25,9 +25,36 @@ struct CreateChallengeView: View {
                 } header: {
                     Text("What do you compete on?")
                 } footer: {
-                    Text(viewModel.metric == .water
-                         ? "Everyone's water from Wellness Goals is added up each day."
-                         : "Everyone's steps from Wellness Goals are added up each day.")
+                    Text("Everyone's \(viewModel.metric.title.lowercased()) comes from Wellness Goals. Each day counts up to \(viewModel.metric.format(viewModel.metric.dailyCap)).")
+                }
+
+                Section {
+                    Picker("How to win", selection: $viewModel.mode) {
+                        ForEach(ChallengeMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    if viewModel.mode != .mostTotal {
+                        HStack {
+                            Text(viewModel.mode == .dailyGoal ? "Goal each day" : "Target")
+                            Spacer()
+                            TextField("0", text: $viewModel.targetText)
+                                .keyboardType(viewModel.metric == .steps ? .numberPad : .decimalPad)
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: 120)
+                            Text(viewModel.targetUnit)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        if let error = viewModel.targetError {
+                            errorText(error)
+                        }
+                    }
+                } header: {
+                    Text("How do you win?")
+                } footer: {
+                    Text(viewModel.mode.explanation)
                 }
 
                 Section("When") {
@@ -77,6 +104,8 @@ struct CreateChallengeView: View {
             }
             .scrollContentBackground(.hidden)
             .background(Theme.bgScreen)
+            .onChange(of: viewModel.metric) { viewModel.resetTarget() }
+            .onChange(of: viewModel.mode) { viewModel.resetTarget() }
             .navigationTitle("Create Challenge")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

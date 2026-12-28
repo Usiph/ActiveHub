@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct AddWeightEntryView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     // the main screen's view model, so the weight is saved there
     let wellness: WellnessGoalsViewModel
 
@@ -19,12 +21,13 @@ struct AddWeightEntryView: View {
     }
 
     var body: some View {
+        let _ = useMetric
         Form {
             Section("Weight") {
                 HStack {
-                    TextField("0", value: $viewModel.weightKg, format: .number)
+                    TextField("0", value: $viewModel.weightValue, format: .number)
                         .keyboardType(.decimalPad)
-                    Text("kg")
+                    Text(viewModel.unit)
                         .foregroundStyle(Theme.textSecondary)
                 }
                 if viewModel.triedToSave, let error = viewModel.weightError {

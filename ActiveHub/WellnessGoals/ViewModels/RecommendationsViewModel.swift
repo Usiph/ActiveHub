@@ -60,7 +60,7 @@ final class RecommendationsViewModel {
 
     private var weightChangeText: String {
         guard let change = wellness.weightChange else { return "Not enough weigh-ins" }
-        return String(format: "%+.1f kg", change)
+        return WeightFormat.change(change)
     }
 
     // MARK: - Actions

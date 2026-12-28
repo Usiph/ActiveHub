@@ -36,7 +36,7 @@ final class ProgressPhotosViewModel {
         let days = Calendar.current.dateComponents([.day], from: first.date, to: latest.date).day ?? 0
         // both on the same day: nothing to compare yet
         guard days > 0 else { return nil }
-        return String(format: "%+.1f kg in %d %@", latest.weightKg - first.weightKg, days, days == 1 ? "day" : "days")
+        return "\(WeightFormat.change(latest.weightKg - first.weightKg)) in \(days) \(days == 1 ? "day" : "days")"
     }
 
     // MARK: - Actions

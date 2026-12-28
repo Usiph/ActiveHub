@@ -7,6 +7,7 @@ struct LeaderboardView: View {
     @State private var showEdit = false
     @State private var confirmLeave = false
     @State private var confirmDelete = false
+    @State private var remindersOn = true
 
     @Environment(\.dismiss) private var dismiss
     @ScaledMetric private var avatarSize = 40.0
@@ -117,8 +118,18 @@ struct LeaderboardView: View {
         } message: {
             Text(viewModel.errorMessage ?? "")
         }
-        .onAppear { viewModel.startListening() }
+        .onAppear {
+            viewModel.startListening()
+            remindersOn = !ChallengeReminders.isMuted(viewModel.challenge)
+        }
         .onDisappear { viewModel.stopListening() }
+        // every minute: today's scores unlock a bit more, so the ranking can change by itself
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                viewModel.now = .now
+            }
+        }
     }
 
     // MARK: - Actions
@@ -126,7 +137,7 @@ struct LeaderboardView: View {
     @ViewBuilder
     private var actionButtons: some View {
         VStack(spacing: 10) {
-            if viewModel.challenge.status == .finished {
+            if viewModel.isOver {
                 NavigationLink {
                     ChallengeResultsView(challenge: viewModel.challenge)
                 } label: {
@@ -138,7 +149,7 @@ struct LeaderboardView: View {
                     showLog = true
                 } label: {
                     Label("Log \(viewModel.challenge.metric.title.lowercased())",
-                          systemImage: viewModel.challenge.metric == .water ? "plus.circle.fill" : "figure.walk.motion")
+                          systemImage: logIcon)
                 }
                 .buttonStyle(.main)
             }
@@ -157,11 +168,28 @@ struct LeaderboardView: View {
         }
     }
 
+    private func toggleReminders() async {
+        let turnOn = !remindersOn
+        if await ChallengeReminders.setReminders(on: turnOn, for: viewModel.challenge) {
+            remindersOn = turnOn
+        } else {
+            viewModel.errorMessage = "Notifications are off for ActiveHub. Turn them on in Settings > Notifications."
+        }
+    }
+
+    private var logIcon: String {
+        switch viewModel.challenge.metric {
+        case .water: return "plus.circle.fill"
+        case .steps: return "figure.walk.motion"
+        case .sleep: return "moon.zzz.fill"
+        }
+    }
+
     // edit for the creator, leave for everyone else
     private var moreMenu: some View {
         Menu {
             if viewModel.isCreator {
-                if viewModel.challenge.status != .finished {
+                if !viewModel.isOver {
                     Button {
                         showEdit = true
                     } label: {
@@ -178,6 +206,16 @@ struct LeaderboardView: View {
                     confirmLeave = true
                 } label: {
                     Label("Leave challenge", systemImage: "rectangle.portrait.and.arrow.right")
+                }
+            }
+            // everyone can turn this challenge's reminders on or off
+            if !viewModel.isOver {
+                Divider()
+                Button {
+                    Task { await toggleReminders() }
+                } label: {
+                    Label(remindersOn ? "Turn off reminders" : "Turn on reminders",
+                          systemImage: remindersOn ? "bell.slash" : "bell")
                 }
             }
         } label: {
@@ -205,7 +243,7 @@ struct LeaderboardView: View {
                     .textCase(.uppercase)
                     .foregroundStyle(Theme.brandPrimary)
                 Spacer()
-                if viewModel.challenge.status == .active {
+                if viewModel.challenge.status == .active && !viewModel.isOver {
                     LiveBadge()
                 }
             }
@@ -214,9 +252,24 @@ struct LeaderboardView: View {
                 .font(.title2.bold())
                 .foregroundStyle(Theme.textPrimary)
 
-            Text("\(viewModel.challenge.startDate.formatted(.dateTime.day().month(.abbreviated))) – \(viewModel.challenge.endDate.formatted(.dateTime.day().month(.abbreviated))) · \(viewModel.challenge.timeText)")
+            Text("\(viewModel.challenge.startDate.formatted(.dateTime.day().month(.abbreviated))) – \(viewModel.challenge.endDate.formatted(.dateTime.day().month(.abbreviated))) · \(viewModel.challenge.modeText)")
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
+
+            // live countdown, refreshed every minute
+            if !viewModel.isOver {
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    Label(viewModel.challenge.countdownText(now: context.date), systemImage: "timer")
+                        .font(.subheadline.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Theme.brandPrimary)
+                        .contentTransition(.numericText())
+                }
+                .accessibilityLabel("Time left: \(viewModel.challenge.countdownText())")
+            } else {
+                Label(viewModel.challenge.timeText, systemImage: "flag.checkered")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+            }
 
             // where I stand, changes as scores come in
             Text(viewModel.myStatusText)
@@ -245,7 +298,7 @@ struct LeaderboardView: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
-                    Text(viewModel.challenge.metric.format(row.total))
+                    Text(viewModel.valueText(for: row))
                         .font(.caption)
                         .foregroundStyle(Theme.textSecondary)
                         .contentTransition(.numericText())
@@ -299,10 +352,16 @@ struct LeaderboardView: View {
                         .font(.body.weight(row.isMe ? .bold : .regular))
                         .foregroundStyle(Theme.textPrimary)
                     Spacer()
-                    Text(viewModel.challenge.metric.format(row.total))
+                    Text(viewModel.valueText(for: row))
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Theme.textPrimary)
+                        .foregroundStyle(row.reached ? Theme.successText : Theme.textPrimary)
                         .contentTransition(.numericText())
+                }
+                if let detail = viewModel.detailText(for: row) {
+                    Text(detail)
+                        .font(.caption)
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 ProgressBar(value: row.share, height: 6)
             }
@@ -311,7 +370,7 @@ struct LeaderboardView: View {
         .padding(.vertical, 12)
         .background(row.isMe ? Theme.brandTintSoft : Color.clear)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Rank \(row.rank), \(row.name), \(viewModel.challenge.metric.format(row.total))")
+        .accessibilityLabel("Rank \(row.rank), \(row.name), \(viewModel.valueText(for: row))")
     }
 }
 
