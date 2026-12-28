@@ -75,6 +75,7 @@ struct EditProfileView: View {
 
         do {
             let shouldRecalculate = affectsTargets
+            let oldName = user.name
             // A new photo goes to Cloudinary first, and only its link is saved
             if let image = form.selectedImage {
                 user.photoURL = try await CloudinaryManager.shared.uploadImage(image)
@@ -91,6 +92,9 @@ struct EditProfileView: View {
                 user.fatTarget = targets.fat
             }
             try await auth.save(user)
+            if user.name != oldName {
+                try? await CommunityService.shared.updateAuthorName(userId: user.id, newName: user.name)
+            }
             dismiss()   // back to Profile
         } catch let error as CloudinaryError {
             errorMessage = error.errorDescription

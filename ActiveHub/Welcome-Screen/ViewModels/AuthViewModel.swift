@@ -84,6 +84,10 @@ class AuthViewModel {
             return
         }
         appUser = try? await UserService.loadUser(id: uid)
+        // added: only members earn points
+        if appUser?.role == .member && appUser?.consentAccepted == true {
+            AchievementTracker.shared.start()
+        }
 
         // Feature 10: a suspension that has reached its end date is lifted here
         if appUser?.accountStatus == .suspended,
