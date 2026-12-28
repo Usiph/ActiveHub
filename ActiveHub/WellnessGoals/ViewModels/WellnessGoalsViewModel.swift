@@ -146,9 +146,24 @@ final class WellnessGoalsViewModel {
     // makes the suggestions from the data above
     private let engine = RecommendationEngine()
 
-    // ids of the suggestions the user added or hid
-    private var addedIDs: Set<String> = []
-    private var hiddenIDs: Set<String> = []
+    // ids of the suggestions the user added or hid today
+    // kept on the phone for the day, so they don't come back after closing the app
+    private var addedIDs: Set<String> = WellnessGoalsViewModel.savedIDs("added")
+    private var hiddenIDs: Set<String> = WellnessGoalsViewModel.savedIDs("hidden")
+
+    // one key per day, so tomorrow starts fresh
+    private static func suggestionsKey(_ kind: String) -> String {
+        let day = Date.now.formatted(.iso8601.year().month().day())
+        return "suggestions-\(kind)-\(day)"
+    }
+
+    private static func savedIDs(_ kind: String) -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: suggestionsKey(kind)) ?? [])
+    }
+
+    private static func saveIDs(_ ids: Set<String>, _ kind: String) {
+        UserDefaults.standard.set(Array(ids), forKey: suggestionsKey(kind))
+    }
 
     // all of today's suggestions, they change when the data changes
     var allRecommendations: [Recommendation] {
@@ -419,6 +434,7 @@ final class WellnessGoalsViewModel {
     // mark a suggestion as added
     func add(_ recommendation: Recommendation) {
         addedIDs.insert(recommendation.id)
+        Self.saveIDs(addedIDs, "added")
         // the water tip also adds a glass
         if recommendation.id == "water" {
             addGlass()
@@ -428,11 +444,13 @@ final class WellnessGoalsViewModel {
     // hide a suggestion
     func dismiss(_ recommendation: Recommendation) {
         hiddenIDs.insert(recommendation.id)
+        Self.saveIDs(hiddenIDs, "hidden")
     }
 
     // bring back the hidden suggestions
     func showHiddenRecommendations() {
         hiddenIDs.removeAll()
+        Self.saveIDs(hiddenIDs, "hidden")
     }
 
     // MARK: - Helpers

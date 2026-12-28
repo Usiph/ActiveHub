@@ -48,7 +48,8 @@ struct RecommendationCard: View {
             Spacer(minLength: 0)
 
             Button(action: onAdd) {
-                Label(recommendation.isAdded ? "Added" : recommendation.buttonTitle,
+                // the water tip really adds a glass, the others are marked done
+                Label(recommendation.isAdded ? (recommendation.id == "water" ? "Added" : "Done") : recommendation.buttonTitle,
                       systemImage: recommendation.isAdded ? "checkmark" : "plus")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)

@@ -77,7 +77,14 @@ struct WellnessGoalsView: View {
             }
             await viewModel.load()
         }
-        .onAppear { isOnScreen = true }
+        .onAppear {
+            isOnScreen = true
+            // set up the water, check-in and weigh-in notifications from the saved times
+            // this also runs when coming back from Goal reminders, so new times apply right away
+            if let user = auth.appUser {
+                Task { await WellnessReminders.refresh(for: user) }
+            }
+        }
         .onDisappear { isOnScreen = false }
         .alert("Something went wrong", isPresented: showError) {
             Button("OK", role: .cancel) { }

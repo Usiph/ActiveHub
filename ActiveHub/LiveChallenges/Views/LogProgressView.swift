@@ -110,7 +110,7 @@ struct LogProgressView: View {
                 }
                 .buttonStyle(.plain)
                 .disabled(viewModel.isSaving || viewModel.isAtLimit)
-                .accessibilityLabel("Add \(viewModel.metric.format(amount))")
+                .accessibilityLabel("\(viewModel.addWord) \(viewModel.metric.format(amount))")
             }
         }
     }
@@ -126,7 +126,7 @@ struct LogProgressView: View {
                     .padding(12)
                     .background(Theme.bgCard, in: .rect(cornerRadius: 12))
 
-                Button("Add") {
+                Button(viewModel.addWord) {
                     if let amount = viewModel.customAmount { save(amount) }
                 }
                 .buttonStyle(.main)

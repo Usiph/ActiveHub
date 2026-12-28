@@ -33,7 +33,8 @@ final class DailyCheckInViewModel {
     }
 
     var sleepError: String? {
-        (0...24).contains(sleepHours) ? nil : "Sleep must be between 0 and 24 hours"
+        // same limit as logging sleep in a challenge
+        (0...16).contains(sleepHours) ? nil : "Sleep must be between 0 and 16 hours"
     }
 
     var stepsError: String? {

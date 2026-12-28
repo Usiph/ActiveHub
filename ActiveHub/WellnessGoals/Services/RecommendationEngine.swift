@@ -65,7 +65,7 @@ struct RecommendationEngine {
             title: "\(minutes) minute walk",
             detail: "About \(left.formatted()) steps left today",
             reason: "You walked \(today.steps.formatted()) of your \(goals.steps.formatted()) step goal.",
-            buttonTitle: "Add to plan",
+            buttonTitle: "I'll do it",
             priority: Double(today.steps) < Double(goals.steps) * 0.3 ? .high : .medium)
     }
 
@@ -91,7 +91,7 @@ struct RecommendationEngine {
             title: "10 minute stretching",
             detail: "Light movement can help when you feel \(mood.rawValue)",
             reason: "You said you feel \(mood.rawValue) in today's check-in.",
-            buttonTitle: "Add to plan",
+            buttonTitle: "I'll do it",
             priority: mood == .low ? .high : .medium)
     }
 
@@ -129,7 +129,7 @@ struct RecommendationEngine {
                 title: "Add a healthy snack",
                 detail: "Nuts, yogurt or a fruit smoothie",
                 reason: "Your goal (\(WeightFormat.whole(goal))) is higher than your last weigh-in (\(WeightFormat.text(current))).",
-                buttonTitle: "Add to log",
+                buttonTitle: "I'll do it",
             priority: .medium)
         }
 
@@ -140,7 +140,7 @@ struct RecommendationEngine {
                 title: "20 minute strength session",
                 detail: "Helps you keep muscle while you lose weight",
                 reason: "You lost \(WeightFormat.text(-change)) in the last 2 weeks. Nice work!",
-                buttonTitle: "Add to plan",
+                buttonTitle: "I'll do it",
             priority: .low)
         }
 
@@ -152,7 +152,7 @@ struct RecommendationEngine {
             reason: change > 0
                 ? "Your weight went up \(WeightFormat.text(change)) in the last 2 weeks, and your goal is lower."
                 : "Your weight stayed the same in the last 2 weeks, and your goal is lower.",
-            buttonTitle: "Add to log",
+            buttonTitle: "I'll do it",
             priority: change > 0 ? .high : .medium)
     }
 }

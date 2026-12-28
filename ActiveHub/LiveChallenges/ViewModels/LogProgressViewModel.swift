@@ -75,6 +75,9 @@ final class LogProgressViewModel {
     }
 
     // "Counts up to 5 L a day in challenges", so people know extra won't help
+    // sleep replaces last night's hours, so the button says Save, not Add
+    var addWord: String { metric.logAdds ? "Add" : "Save" }
+
     var capText: String {
         if let rate = metric.hourlyRate {
             return "Challenges count up to \(metric.format(rate)) an hour from 6 am, and \(metric.format(metric.dailyCap)) a day."
