@@ -205,8 +205,8 @@ final class WellnessGoalsViewModel {
     var waterText: String       { String(format: "%.1f L", today.waterLitres) }
     var waterGoalText: String   { String(format: "of %.1f L", goals.waterLitres) }
     var waterPercentText: String { "\(Int(waterProgress * 100))%" }
-    var weightText: String      { String(format: "%.1f kg", today.currentWeightKg) }
-    var weightGoalText: String  { "Goal \(Int(goals.goalWeightKg)) kg" }
+    var weightText: String      { WeightFormat.text(today.currentWeightKg) }
+    var weightGoalText: String  { "Goal \(WeightFormat.whole(goals.goalWeightKg))" }
     var sleepText: String       { "\(Int(today.sleepHours)) / \(Int(goals.sleepHours)) h" }
     var stepsText: String       { "\(today.steps.formatted()) / \(goals.steps.formatted())" }
 
@@ -381,7 +381,8 @@ final class WellnessGoalsViewModel {
         let day = today
         Task {
             await challengeService.updateMyScores(dayID: service.dayID(for: .now),
-                                                  water: day.waterLitres, steps: day.steps)
+                                                  water: day.waterLitres, steps: day.steps,
+                                                  sleep: day.sleepHours)
         }
         Task {
             do {

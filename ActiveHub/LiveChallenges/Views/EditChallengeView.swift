@@ -30,6 +30,11 @@ struct EditChallengeView: View {
                             Text(viewModel.original.metric.title)
                         }
                     }
+                    LabeledContent("How to win", value: viewModel.original.mode.title)
+                    if viewModel.original.mode != .mostTotal {
+                        LabeledContent(viewModel.original.mode == .dailyGoal ? "Goal each day" : "Target",
+                                       value: viewModel.original.metric.format(viewModel.original.target))
+                    }
                     LabeledContent("Starts",
                                    value: viewModel.original.startDate.formatted(date: .abbreviated, time: .omitted))
                     DatePicker("Ends", selection: $viewModel.endDay,
@@ -38,7 +43,7 @@ struct EditChallengeView: View {
                 } header: {
                     Text("When")
                 } footer: {
-                    Text("You can make it longer or shorter. The type and start date can't change once it's made, so nobody's score is lost.")
+                    Text("You can make it longer or shorter. The type, how to win and the start date can't change once it's made, so nobody's score is lost.")
                 }
 
                 Section {

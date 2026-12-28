@@ -4,6 +4,7 @@ import SwiftUI
 struct ChallengeResultsView: View {
     @State private var viewModel: LeaderboardViewModel
     @State private var celebrate = false
+    @State private var shareImage: Image?
 
     @ScaledMetric private var trophySize = 64.0
     @ScaledMetric private var avatarSize = 36.0
@@ -17,10 +18,20 @@ struct ChallengeResultsView: View {
     private var rows: [LeaderboardViewModel.Row] { viewModel.rows }
     private var metric: ChallengeMetric { viewModel.challenge.metric }
 
-    // more than one person with the best score
+    // who won depends on the mode; more than one means a tie
     private var winners: [LeaderboardViewModel.Row] {
-        guard let best = rows.first?.total, best > 0 else { return [] }
-        return rows.filter { $0.total == best }
+        guard let best = rows.first else { return [] }
+        switch viewModel.challenge.mode {
+        case .firstToTarget where best.reached:
+            return [best]
+        case .dailyGoal:
+            guard best.daysHit > 0 || best.total > 0 else { return [] }
+            return rows.filter { $0.daysHit == best.daysHit && $0.total == best.total }
+        default:
+            // most total, or "First to" when time ran out before anyone got there
+            guard best.total > 0 else { return [] }
+            return rows.filter { $0.total == best.total }
+        }
     }
 
     private var iWon: Bool { winners.contains { $0.isMe } }
@@ -33,25 +44,20 @@ struct ChallengeResultsView: View {
 
     private var subtitle: String {
         if winners.isEmpty { return "Try again with a new challenge." }
-        if winners.count > 1 { return winners.map(\.name).formatted(.list(type: .and)) + " finished level." }
+        if winners.count > 1 { return winners.map(\.name).formatted(.list(type: .and)) + " are tied for first." }
         guard let me = viewModel.myRow else { return "" }
         if iWon { return "Great work, you beat everyone in \(viewModel.challenge.title)." }
-        return "You finished \(ordinal(me.rank)) with \(metric.format(me.total))."
+        return "You came \(ordinal(me.rank)) with \(viewModel.valueText(for: me))."
     }
 
     private var groupTotal: Double { rows.reduce(0) { $0 + $1.total } }
 
-    private var days: Int {
-        let calendar = Calendar.current
-        let start = calendar.startOfDay(for: viewModel.challenge.startDate)
-        let end = calendar.startOfDay(for: viewModel.challenge.endDate)
-        return (calendar.dateComponents([.day], from: start, to: end).day ?? 0) + 1
-    }
+    private var days: Int { viewModel.challenge.days }
 
     private var shareText: String {
         var text = "\(viewModel.challenge.title) results on ActiveHub:\n"
         for row in rows.prefix(5) {
-            text += "\(row.rank). \(row.name) – \(metric.format(row.total))\n"
+            text += "\(row.rank). \(row.name) – \(viewModel.valueText(for: row))\n"
         }
         return text
     }
@@ -75,7 +81,7 @@ struct ChallengeResultsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                ShareLink(item: shareText) {
+                shareButton {
                     Image(systemName: "square.and.arrow.up")
                 }
                 .accessibilityLabel("Share results")
@@ -85,7 +91,10 @@ struct ChallengeResultsView: View {
         .onAppear {
             viewModel.startListening()
             celebrate = true
+            makeShareImage()
         }
+        // the picture is made again when the scores arrive
+        .onChange(of: viewModel.rows) { makeShareImage() }
         .onDisappear { viewModel.stopListening() }
         .sensoryFeedback(.success, trigger: celebrate) { _, new in new && iWon }
     }
@@ -115,11 +124,48 @@ struct ChallengeResultsView: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .background(Theme.brandTint, in: .capsule)
+
+            shareButton {
+                Label("Share result", systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(.main)
+            .padding(.top, 4)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .cardStyle()
         .accessibilityElement(children: .combine)
+    }
+
+    // MARK: - Share as a picture
+
+    // shares the picture of the results card, or the text while the picture isn't ready
+    @ViewBuilder
+    private func shareButton<Content: View>(@ViewBuilder label: () -> Content) -> some View {
+        if let shareImage {
+            ShareLink(item: shareImage,
+                      preview: SharePreview("\(viewModel.challenge.title) results", image: shareImage),
+                      label: label)
+                .accessibilityLabel("Share results as a picture")
+        } else {
+            ShareLink(item: shareText, label: label)
+                .accessibilityLabel("Share results")
+        }
+    }
+
+    // draws the share card off screen and turns it into an image
+    @MainActor
+    private func makeShareImage() {
+        let card = ResultsShareCard(challenge: viewModel.challenge,
+                                    headline: headline,
+                                    rows: Array(rows.prefix(5)),
+                                    valueText: viewModel.valueText(for:))
+            .environment(\.colorScheme, .light)
+        let renderer = ImageRenderer(content: card)
+        renderer.scale = 3
+        if let uiImage = renderer.uiImage {
+            shareImage = Image(uiImage: uiImage)
+        }
     }
 
     // MARK: - Totals
@@ -169,7 +215,7 @@ struct ChallengeResultsView: View {
                             .font(.body.weight(row.isMe ? .bold : .regular))
                             .foregroundStyle(Theme.textPrimary)
                         Spacer()
-                        Text(metric.format(row.total))
+                        Text(viewModel.valueText(for: row))
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.textPrimary)
                     }

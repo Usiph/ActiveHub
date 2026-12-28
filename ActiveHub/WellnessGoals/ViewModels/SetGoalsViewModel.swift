@@ -7,7 +7,7 @@ final class SetGoalsViewModel {
     // MARK: - Form values (copied from the current goals)
 
     var waterLitres: Double
-    var goalWeightKg: Double
+    var goalWeight: Double      // in kg or lb (Settings), saved as kg
     var steps: Int
     var sleepHours: Double
     var hasTargetDate: Bool
@@ -18,7 +18,7 @@ final class SetGoalsViewModel {
 
     init(goals: WellnessGoals) {
         waterLitres = goals.waterLitres
-        goalWeightKg = goals.goalWeightKg
+        goalWeight = WeightFormat.display(goals.goalWeightKg)
         steps = goals.steps
         sleepHours = goals.sleepHours
         hasTargetDate = goals.targetDate != nil
@@ -32,8 +32,10 @@ final class SetGoalsViewModel {
         (0.5...8).contains(waterLitres) ? nil : "Water goal must be between 0.5 and 8 L"
     }
 
+    var weightUnit: String { WeightFormat.unit }
+
     var weightError: String? {
-        (30...300).contains(goalWeightKg) ? nil : "Goal weight must be between 30 and 300 kg"
+        WeightFormat.allowedKg.contains(WeightFormat.toKg(goalWeight)) ? nil : "Goal weight must be \(WeightFormat.rangeText)"
     }
 
     var stepsError: String? {
@@ -58,7 +60,7 @@ final class SetGoalsViewModel {
 
         return WellnessGoals(
             waterLitres: waterLitres,
-            goalWeightKg: goalWeightKg,
+            goalWeightKg: WeightFormat.toKg(goalWeight),
             steps: steps,
             sleepHours: sleepHours,
             targetDate: hasTargetDate ? targetDate : nil

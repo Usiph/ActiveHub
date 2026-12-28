@@ -2,12 +2,15 @@ import SwiftUI
 
 // explains how the suggestions are picked (opens as a sheet)
 struct WhyRecommendationsView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     let viewModel: RecommendationsViewModel
 
     @Environment(\.dismiss) private var dismiss
     @ScaledMetric private var iconSize = 28.0
 
     var body: some View {
+        let _ = useMetric
         NavigationStack {
             List {
                 Section {

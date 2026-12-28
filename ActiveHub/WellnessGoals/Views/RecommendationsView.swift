@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct RecommendationsView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     @State private var viewModel: RecommendationsViewModel
 
     // compact = iPhone, regular = iPad
@@ -11,6 +13,7 @@ struct RecommendationsView: View {
     }
 
     var body: some View {
+        let _ = useMetric
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Picked for you from today's data")

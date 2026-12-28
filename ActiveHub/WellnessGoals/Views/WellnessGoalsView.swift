@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct WellnessGoalsView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     @State private var viewModel = WellnessGoalsViewModel()
     @Environment(AuthViewModel.self) private var auth
     @State private var showCustomWater = false
@@ -17,6 +19,7 @@ struct WellnessGoalsView: View {
 
     // no NavigationStack here, the tab that opens this screen already has one
     var body: some View {
+        let _ = useMetric
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 headerCard

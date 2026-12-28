@@ -9,9 +9,30 @@ struct ChallengeScore: Identifiable, Equatable {
     var name: String
     var days: [String: Double] = [:]
     var updatedAt: Date = .now
+    var reachedAt: Date?    // when this person reached the target ("First to" challenges)
 
     var total: Double {
         days.values.reduce(0, +)
+    }
+
+    // only days inside the challenge count, each day up to the daily cap,
+    // and today only up to what has unlocked by this hour
+    func countedDays(in challenge: Challenge, checkDates: Bool = true, now: Date = .now) -> [String: Double] {
+        var counted: [String: Double] = [:]
+        for (day, value) in days where !checkDates || challenge.includes(dayID: day) {
+            counted[day] = min(value, challenge.metric.allowance(for: day, now: now))
+        }
+        return counted
+    }
+
+    func total(in challenge: Challenge, checkDates: Bool = true, now: Date = .now) -> Double {
+        countedDays(in: challenge, checkDates: checkDates, now: now).values.reduce(0, +)
+    }
+
+    // "Daily goal" challenges: how many days the goal was hit
+    func daysHit(in challenge: Challenge, checkDates: Bool = true, now: Date = .now) -> Int {
+        guard challenge.target > 0 else { return 0 }
+        return countedDays(in: challenge, checkDates: checkDates, now: now).values.filter { $0 >= challenge.target }.count
     }
 }
 
@@ -29,7 +50,8 @@ extension ChallengeScore {
             }
         }
         self.init(id: id, name: name, days: days,
-                  updatedAt: (document["updatedAt"] as? Timestamp)?.dateValue() ?? .now)
+                  updatedAt: (document["updatedAt"] as? Timestamp)?.dateValue() ?? .now,
+                  reachedAt: (document["reachedAt"] as? Timestamp)?.dateValue())
     }
 }
 

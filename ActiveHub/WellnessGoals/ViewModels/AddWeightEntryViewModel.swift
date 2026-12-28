@@ -4,7 +4,8 @@ import Observation
 @Observable
 final class AddWeightEntryViewModel {
 
-    var weightKg: Double
+    // the number typed, in kg or lb (Settings), saved as kg
+    var weightValue: Double
     var date = Date.now
     var note = ""
 
@@ -18,22 +19,25 @@ final class AddWeightEntryViewModel {
 
     // a new entry starts with the current weight
     init(currentWeight: Double) {
-        weightKg = currentWeight
+        weightValue = WeightFormat.display(currentWeight)
         isEditing = false
     }
 
     // editing an entry that is already saved
     init(entry: WeightEntry) {
-        weightKg = entry.weightKg
+        weightValue = WeightFormat.display(entry.weightKg)
         date = entry.date
         note = entry.note
         isEditing = true
     }
 
+    var weightKg: Double { WeightFormat.toKg(weightValue) }
+    var unit: String { WeightFormat.unit }
+
     // MARK: - Validation
 
     var weightError: String? {
-        (30...300).contains(weightKg) ? nil : "Weight must be between 30 and 300 kg"
+        WeightFormat.allowedKg.contains(weightKg) ? nil : "Weight must be \(WeightFormat.rangeText)"
     }
 
     // MARK: - Save
