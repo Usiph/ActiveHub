@@ -40,9 +40,11 @@ struct SetGoalsView: View {
                 errorText(viewModel.stepsError)
             }
 
-            Section("Sleep goal") {
+            Section {
                 numberRow(value: $viewModel.sleepHours, unit: "hours", keyboard: .decimalPad)
                 errorText(viewModel.sleepError)
+            } header: {
+                HStack { Text("Sleep goal"); SleepGuideButton() }
             }
 
             Section {

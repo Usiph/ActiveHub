@@ -7,6 +7,15 @@ final class WellnessGoalsViewModel {
     // talks to Firestore
     private let service = WellnessService()
 
+    // the sample values are only for Xcode previews; in the app the screen starts empty
+    // until Firestore loads, so made-up numbers never flash on screen
+    init() {
+        guard service.isAvailable else { return }
+        today = DailyWellness(waterLitres: 0, sleepHours: 0, steps: 0, currentWeightKg: 0, startWeightKg: 0)
+        weights = []
+        waterStreak = 0
+    }
+
     // shown in an alert when loading or saving fails
     var errorMessage: String?
 
@@ -35,8 +44,8 @@ final class WellnessGoalsViewModel {
     // days in a row the water goal was reached (today counts once it is reached)
     var waterStreak = 3   // sample value until Firestore loads
 
-    // past days from Firestore, used to work out the streak
-    private var pastDays: [String: DailyWellness] = [:]
+    // past days from Firestore, used to work out the streak and in Check-in history
+    private(set) var pastDays: [String: DailyWellness] = [:]
 
     // a short message shown at the top when a goal is reached (hides by itself)
     var celebration: Celebration?
@@ -222,7 +231,7 @@ final class WellnessGoalsViewModel {
     var waterPercentText: String { "\(Int(waterProgress * 100))%" }
     var weightText: String      { WeightFormat.text(today.currentWeightKg) }
     var weightGoalText: String  { "Goal \(WeightFormat.whole(goals.goalWeightKg))" }
-    var sleepText: String       { "\(Int(today.sleepHours)) / \(Int(goals.sleepHours)) h" }
+    var sleepText: String       { "\(SleepFormat.number(today.sleepHours)) / \(SleepFormat.text(goals.sleepHours))" }
     var stepsText: String       { "\(today.steps.formatted()) / \(goals.steps.formatted())" }
 
     // MARK: - Actions
@@ -255,6 +264,29 @@ final class WellnessGoalsViewModel {
         today.mood = nil
         today.note = ""
         saveToday()
+    }
+
+    // clear the check-in of an older day (from Check-in history)
+    // its challenge score for that day goes back to 0 too, and the streak is worked out again
+    func deleteCheckIn(dayID: String) async {
+        if dayID == service.dayID(for: .now) {
+            deleteCheckIn()
+            return
+        }
+        pastDays[dayID]?.waterLitres = 0
+        pastDays[dayID]?.sleepHours = 0
+        pastDays[dayID]?.steps = 0
+        pastDays[dayID]?.mood = nil
+        pastDays[dayID]?.note = ""
+        updateStreak()
+
+        guard service.isAvailable else { return }
+        do {
+            try await service.clearCheckIn(dayID: dayID)
+            await challengeService.updateMyScores(dayID: dayID, water: 0, steps: 0, sleep: 0)
+        } catch {
+            errorMessage = "Couldn't delete this check-in. Check your connection."
+        }
     }
 
     // true if a weigh-in already exists on that day (asks before replacing it)

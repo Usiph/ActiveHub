@@ -6,6 +6,11 @@ final class ChallengesViewModel {
 
     private let service = ChallengeService()
 
+    // samples are for previews only; in the app the list starts empty and shows the loading state
+    init() {
+        if service.isAvailable { challenges = [] }
+    }
+
     var challenges: [Challenge] = Challenge.samples
     var filter: Challenge.Status = .active
     var isLoading = false

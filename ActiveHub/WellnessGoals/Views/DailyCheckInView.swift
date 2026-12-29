@@ -21,9 +21,12 @@ struct DailyCheckInView: View {
                 errorText(viewModel.waterError)
             }
 
-            Section("Sleep") {
+            Section {
                 numberRow(value: $viewModel.sleepHours, unit: "hours")
                 errorText(viewModel.sleepError)
+            } header: {
+                // the (i) explains that 7.5 means 7 h 30 min
+                HStack { Text("Sleep"); SleepGuideButton() }
             }
 
             Section("Steps") {

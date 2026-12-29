@@ -21,6 +21,15 @@ struct LogProgressView: View {
                     quickButtons
                     customField
 
+                    if viewModel.metric == .sleep {
+                        HStack(spacing: 6) {
+                            Text("7.5 means 7 h 30 min")
+                            SleepGuideButton()
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                    }
+
                     Text("This also updates your Wellness Goals for today, and every active \(viewModel.metric.title.lowercased()) challenge you're in. \(viewModel.capText)")
                         .font(.footnote)
                         .foregroundStyle(Theme.textSecondary)

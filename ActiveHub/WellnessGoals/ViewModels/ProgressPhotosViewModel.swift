@@ -22,6 +22,8 @@ final class ProgressPhotosViewModel {
 
     init(wellness: WellnessGoalsViewModel) {
         self.wellness = wellness
+        // samples are for previews only
+        if service.isAvailable { photos = [] }
     }
 
     // MARK: - Before and after

@@ -88,9 +88,9 @@ struct ResultsShareCard: View {
 #Preview {
     ResultsShareCard(challenge: Challenge.samples[2], headline: "Hussain won!",
                      rows: [
-                        .init(id: "me", rank: 1, name: "Hussain", total: 52_000, daysHit: 0, reached: false, share: 1, isMe: true),
-                        .init(id: "b", rank: 2, name: "Saud", total: 41_500, daysHit: 0, reached: false, share: 0.8, isMe: false),
-                        .init(id: "c", rank: 3, name: "Saeed", total: 30_200, daysHit: 0, reached: false, share: 0.6, isMe: false)
+                        .init(id: "me", rank: 1, name: "Hussain", total: 52_000, daysHit: 0, daysLogged: 7, reached: false, share: 1, isMe: true),
+                        .init(id: "b", rank: 2, name: "Saud", total: 41_500, daysHit: 0, daysLogged: 7, reached: false, share: 0.8, isMe: false),
+                        .init(id: "c", rank: 3, name: "Saeed", total: 30_200, daysHit: 0, daysLogged: 7, reached: false, share: 0.6, isMe: false)
                      ],
                      valueText: { "\(Int($0.total).formatted()) steps" })
     .padding()

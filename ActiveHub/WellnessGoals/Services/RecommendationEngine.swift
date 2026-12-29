@@ -76,8 +76,8 @@ struct RecommendationEngine {
         return Recommendation(
             id: "sleep", kind: .tip,
             title: "Go to bed 30 minutes earlier",
-            detail: "You slept \(Int(today.sleepHours)) h last night",
-            reason: "Your sleep goal is \(Int(goals.sleepHours)) h, but you slept \(Int(today.sleepHours)) h.",
+            detail: "You slept \(SleepFormat.text(today.sleepHours)) last night",
+            reason: "Your sleep goal is \(SleepFormat.text(goals.sleepHours)), but you slept \(SleepFormat.text(today.sleepHours)).",
             buttonTitle: "Got it",
             priority: goals.sleepHours - today.sleepHours >= 2 ? .high : .medium)
     }

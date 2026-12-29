@@ -33,7 +33,7 @@ struct ChallengeResultsView: View {
         if winners.count > 1 { return winners.map(\.name).formatted(.list(type: .and)) + " are tied for first." }
         guard let me = viewModel.myRow else { return "" }
         if iWon { return "Great work, you beat everyone in \(viewModel.challenge.title)." }
-        return "You came \(ordinal(me.rank)) with \(viewModel.valueText(for: me))."
+        return "You came \(ordinal(me.rank)) with \(viewModel.resultText(for: me))."
     }
 
     private var groupTotal: Double { rows.reduce(0) { $0 + $1.total } }
@@ -43,7 +43,7 @@ struct ChallengeResultsView: View {
     private var shareText: String {
         var text = "\(viewModel.challenge.title) results on ActiveHub:\n"
         for row in rows.prefix(5) {
-            text += "\(row.rank). \(row.name) – \(viewModel.valueText(for: row))\n"
+            text += "\(row.rank). \(row.name) – \(viewModel.resultText(for: row))\n"
         }
         return text
     }

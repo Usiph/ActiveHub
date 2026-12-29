@@ -352,6 +352,10 @@ struct WellnessGoalsView: View {
                 ProgressPhotosView(wellness: viewModel)
             }
             Divider().padding(.leading, 52)
+            linkRow("Check-in history", icon: "calendar") {
+                CheckInHistoryView(wellness: viewModel)
+            }
+            Divider().padding(.leading, 52)
             // Feature 1 has one Reminders screen for the whole app, so we link to it
             linkRow("Goal reminders", icon: "bell") {
                 RemindersView()

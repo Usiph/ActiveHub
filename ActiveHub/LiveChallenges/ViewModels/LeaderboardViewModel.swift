@@ -12,6 +12,7 @@ final class LeaderboardViewModel {
         let name: String
         let total: Double      // counted total (each day up to the daily cap)
         let daysHit: Int       // "Daily goal" challenges
+        let daysLogged: Int    // days with something logged, so the total isn't read as one day
         let reached: Bool      // "First to" challenges
         let share: Double      // 0 to 1, for the bar
         let isMe: Bool
@@ -35,6 +36,8 @@ final class LeaderboardViewModel {
 
     init(challenge: Challenge) {
         self.challenge = challenge
+        // samples are for previews only, so other names don't flash before the real scores load
+        if service.isAvailable { scores = [] }
     }
 
     // who won depends on the mode; more than one means a tie
@@ -61,7 +64,8 @@ final class LeaderboardViewModel {
         let items = scores.map { score in
             (score: score,
              total: score.total(in: challenge, checkDates: checkDates, now: now),
-             hit: score.daysHit(in: challenge, checkDates: checkDates, now: now))
+             hit: score.daysHit(in: challenge, checkDates: checkDates, now: now),
+             logged: score.countedDays(in: challenge, checkDates: checkDates, now: now).values.filter { $0 > 0 }.count)
         }
         .sorted { a, b in
             switch challenge.mode {
@@ -88,7 +92,7 @@ final class LeaderboardViewModel {
             case .firstToTarget: share = min(item.total / max(challenge.target, 0.0001), 1)
             }
             return Row(id: item.score.id, rank: index + 1, name: item.score.name, total: item.total,
-                       daysHit: item.hit, reached: item.score.reachedAt != nil,
+                       daysHit: item.hit, daysLogged: item.logged, reached: item.score.reachedAt != nil,
                        share: share, isMe: item.score.id == service.currentUserID)
         }
     }
@@ -98,18 +102,31 @@ final class LeaderboardViewModel {
         let metric = challenge.metric
         switch challenge.mode {
         case .mostTotal: return metric.format(row.total)
-        case .dailyGoal: return "\(row.daysHit) of \(challenge.days) days"
+        // days the goal was hit, so it isn't mixed up with the days logged below it
+        case .dailyGoal: return "Goal hit \(row.daysHit) of \(challenge.days)"
         case .firstToTarget: return row.reached ? "Reached" : "\(metric.format(row.total))"
         }
+    }
+
+    // the same, but reads well inside a sentence: "You came 2nd with the goal hit on 3 of 7 days."
+    func resultText(for row: Row) -> String {
+        challenge.mode == .dailyGoal
+            ? "the goal hit on \(row.daysHit) of \(challenge.days) days"
+            : valueText(for: row)
     }
 
     // a smaller line under it, when the mode needs one
     func detailText(for row: Row) -> String? {
         switch challenge.mode {
-        case .mostTotal: return nil
-        case .dailyGoal: return "\(challenge.metric.format(row.total)) in total"
+        // the total is over all the days logged so far, not one day
+        case .mostTotal: return row.daysLogged > 0 ? "over \(daysText(row.daysLogged))" : nil
+        case .dailyGoal: return "\(challenge.metric.format(row.total)) logged on \(daysText(row.daysLogged))"
         case .firstToTarget: return row.reached ? nil : "of \(challenge.metric.format(challenge.target))"
         }
+    }
+
+    private func daysText(_ count: Int) -> String {
+        count == 1 ? "1 day" : "\(count) days"
     }
 
     // "First to" ends as soon as someone gets there, even before the end date

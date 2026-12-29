@@ -29,7 +29,7 @@ enum ChallengeMetric: String, CaseIterable, Identifiable {
         // up to 2 decimals, so 0.25 L shows as 0.25 and not 0.3
         case .water: return "\(value.formatted(.number.precision(.fractionLength(0...2)))) L"
         case .steps: return "\(Int(value).formatted()) steps"
-        case .sleep: return "\(value.formatted(.number.precision(.fractionLength(0...1)))) h"
+        case .sleep: return SleepFormat.text(value)
         }
     }
 
