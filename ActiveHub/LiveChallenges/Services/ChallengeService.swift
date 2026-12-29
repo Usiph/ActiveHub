@@ -168,6 +168,46 @@ final class ChallengeService {
         }
     }
 
+    // MARK: - Stats for Achievements (Feature 5)
+
+    // Feature 5 reads users/uid/challengeStats/summary (fields "joined" and "wins")
+    // for the Team player and Challenge winner badges, so this keeps it up to date
+    // the numbers never go down, so leaving or deleting a challenge doesn't take a badge away
+    func saveMyStats(challenges: [Challenge]) async {
+        guard isAvailable else { return }
+        let statsRef = db.collection(Collections.users).document(currentUserID)
+            .collection("challengeStats").document("summary")
+
+        var wins = 0
+        for challenge in challenges where challenge.status == .finished {
+            if challenge.mode == .firstToTarget, challenge.finishedAt != nil {
+                // the transaction already saved who got there first
+                if (try? await challengesRef.document(challenge.id).getDocument().data()?["winnerID"] as? String) == currentUserID {
+                    wins += 1
+                }
+                continue
+            }
+            // the other modes: work out the winner the same way as the results screen
+            guard let documents = try? await scoresRef(challenge.id).getDocuments().documents else { continue }
+            let board = LeaderboardViewModel(challenge: challenge)
+            board.scores = documents.compactMap { ChallengeScore(id: $0.documentID, document: $0.data()) }
+            if board.winners.contains(where: { $0.isMe }) { wins += 1 }
+        }
+
+        let saved = try? await statsRef.getDocument().data()
+        let oldJoined = (saved?["joined"] as? NSNumber)?.intValue ?? 0
+        let oldWins = (saved?["wins"] as? NSNumber)?.intValue ?? 0
+        do {
+            try await statsRef.setData([
+                "joined": max(oldJoined, challenges.count),
+                "wins": max(oldWins, wins),
+                "updatedAt": Timestamp(date: .now)
+            ], merge: true)
+        } catch {
+            print("Challenge stats error:", error.localizedDescription)
+        }
+    }
+
     // MARK: - Log from the challenge
 
     // adds water (litres) or steps, or sets sleep (hours), for today in Wellness Goals (Feature 6),

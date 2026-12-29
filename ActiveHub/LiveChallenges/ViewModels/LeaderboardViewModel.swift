@@ -37,6 +37,22 @@ final class LeaderboardViewModel {
         self.challenge = challenge
     }
 
+    // who won depends on the mode; more than one means a tie
+    var winners: [LeaderboardViewModel.Row] {
+        guard let best = rows.first else { return [] }
+        switch challenge.mode {
+        case .firstToTarget where best.reached:
+            return [best]
+        case .dailyGoal:
+            guard best.daysHit > 0 || best.total > 0 else { return [] }
+            return rows.filter { $0.daysHit == best.daysHit && $0.total == best.total }
+        default:
+            // most total, or "First to" when time ran out before anyone got there
+            guard best.total > 0 else { return [] }
+            return rows.filter { $0.total == best.total }
+        }
+    }
+
     // the order depends on the mode:
     // most total -> highest total, daily goal -> most days hit (total breaks ties),
     // first to -> whoever reached the target first, then the closest

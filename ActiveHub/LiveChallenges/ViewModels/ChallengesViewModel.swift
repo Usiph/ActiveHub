@@ -75,6 +75,8 @@ final class ChallengesViewModel {
         do {
             challenges = try await service.loadMyChallenges()
             await refreshReminders()
+            // joined and won, for the badges in Achievements (Feature 5)
+            await service.saveMyStats(challenges: challenges)
         } catch {
             print("Challenges load error:", error.localizedDescription)
             errorMessage = "Couldn't load your challenges. Check your connection."
