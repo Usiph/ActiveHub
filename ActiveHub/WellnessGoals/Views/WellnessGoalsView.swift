@@ -4,6 +4,8 @@ struct WellnessGoalsView: View {
     // kg or lb from Settings (Feature 1), so the weights change when it's switched
     @AppStorage("useMetric") private var useMetric = true
     @State private var viewModel = WellnessGoalsViewModel()
+    // the workout suggestion being planned, opens Plan a workout
+    @State private var planning: Recommendation?
     @Environment(AuthViewModel.self) private var auth
     @State private var showCustomWater = false
 
@@ -64,6 +66,11 @@ struct WellnessGoalsView: View {
                     SetGoalsView(wellness: viewModel)
                 }
                 .tint(Theme.brandPrimary)
+            }
+        }
+        .sheet(item: $planning) { recommendation in
+            PlanFromSuggestionView {
+                withAnimation { viewModel.add(recommendation) }
             }
         }
         .sheet(isPresented: $showCustomWater) {
@@ -407,7 +414,12 @@ struct WellnessGoalsView: View {
                 LazyVGrid(columns: gridColumns, spacing: 12) {
                     ForEach(viewModel.topRecommendations) { recommendation in
                         RecommendationCard(recommendation: recommendation) {
-                            withAnimation { viewModel.add(recommendation) }
+                            // workouts open the plan screen (Feature 3), the rest are added straight away
+                            if recommendation.kind == .workout {
+                                planning = recommendation
+                            } else {
+                                withAnimation { viewModel.add(recommendation) }
+                            }
                         } onDismiss: {
                             withAnimation { viewModel.dismiss(recommendation) }
                         }

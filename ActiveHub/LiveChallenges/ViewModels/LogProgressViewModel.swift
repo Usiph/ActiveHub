@@ -45,8 +45,9 @@ final class LogProgressViewModel {
 
     // the typed amount, nil if it's empty or not allowed
     var customAmount: Double? {
-        let text = customText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
-        guard let value = Double(text), value > 0 else { return nil }
+        // steps like "6,000" drop the comma, litres and hours read "," as "."
+        let text = customText.replacingOccurrences(of: ",", with: metric == .steps ? "" : ".").trimmingCharacters(in: .whitespaces)
+        guard let value = Double(text), value.isFinite, value > 0 else { return nil }
         return value
     }
 

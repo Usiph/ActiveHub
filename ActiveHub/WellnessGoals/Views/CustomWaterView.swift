@@ -12,7 +12,7 @@ struct CustomWaterView: View {
             Form {
                 Section {
                     HStack {
-                        TextField("350", value: $viewModel.amountMl, format: .number)
+                        LiveNumberField("350", value: $viewModel.amountMl)
                             .keyboardType(.numberPad)
                         Text("ml")
                             .foregroundStyle(Theme.textSecondary)

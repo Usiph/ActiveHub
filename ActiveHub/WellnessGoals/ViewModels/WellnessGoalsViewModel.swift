@@ -296,7 +296,16 @@ final class WellnessGoalsViewModel {
     }
 
     func deleteWeightEntry(_ entry: WeightEntry) async {
+        let wasLatest = weights.last.map { isSameDay($0.date, entry.date) } ?? false
         weights.removeAll { isSameDay($0.date, entry.date) }
+
+        // if the newest weigh-in was deleted, the current weight goes back to the one before it
+        // (on this screen and in the profile), so a wrong number doesn't stay
+        if wasLatest, let previous = weights.last {
+            today.currentWeightKg = previous.weightKg
+            saveToday()
+            updateProfile(["weightKg": previous.weightKg])
+        }
 
         guard service.isAvailable else { return }
         do {

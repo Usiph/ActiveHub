@@ -75,8 +75,9 @@ final class ProgressPhotosViewModel {
         }
     }
 
-    func confirmDelete() async {
-        guard let photo = photoToDelete else { return }
+    // the item is passed in, because closing the dialog clears photoToDelete before this runs
+    func confirmDelete(_ photo: ProgressPhoto?) async {
+        guard let photo else { return }
         photoToDelete = nil
         withAnimation { photos.removeAll { $0.id == photo.id } }
 

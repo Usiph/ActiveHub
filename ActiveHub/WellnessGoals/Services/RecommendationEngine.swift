@@ -65,7 +65,7 @@ struct RecommendationEngine {
             title: "\(minutes) minute walk",
             detail: "About \(left.formatted()) steps left today",
             reason: "You walked \(today.steps.formatted()) of your \(goals.steps.formatted()) step goal.",
-            buttonTitle: "I'll do it",
+            buttonTitle: "Plan it",
             priority: Double(today.steps) < Double(goals.steps) * 0.3 ? .high : .medium)
     }
 
@@ -91,7 +91,7 @@ struct RecommendationEngine {
             title: "10 minute stretching",
             detail: "Light movement can help when you feel \(mood.rawValue)",
             reason: "You said you feel \(mood.rawValue) in today's check-in.",
-            buttonTitle: "I'll do it",
+            buttonTitle: "Plan it",
             priority: mood == .low ? .high : .medium)
     }
 
@@ -140,7 +140,7 @@ struct RecommendationEngine {
                 title: "20 minute strength session",
                 detail: "Helps you keep muscle while you lose weight",
                 reason: "You lost \(WeightFormat.text(-change)) in the last 2 weeks. Nice work!",
-                buttonTitle: "I'll do it",
+                buttonTitle: "Plan it",
             priority: .low)
         }
 

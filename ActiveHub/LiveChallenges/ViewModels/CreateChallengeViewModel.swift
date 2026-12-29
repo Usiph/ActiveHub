@@ -65,7 +65,9 @@ final class CreateChallengeViewModel {
     }
 
     var target: Double? {
-        Double(targetText.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces))
+        // steps like "50,000" drop the comma, litres and hours read "," as "."
+        let number = Double(targetText.replacingOccurrences(of: ",", with: metric == .steps ? "" : ".").trimmingCharacters(in: .whitespaces))
+        return number?.isFinite == true ? number : nil
     }
 
     // the smallest and biggest target that make sense

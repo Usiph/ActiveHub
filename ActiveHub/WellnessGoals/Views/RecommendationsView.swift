@@ -4,6 +4,8 @@ struct RecommendationsView: View {
     // kg or lb from Settings (Feature 1), so the weights change when it's switched
     @AppStorage("useMetric") private var useMetric = true
     @State private var viewModel: RecommendationsViewModel
+    // the workout suggestion being planned, opens Plan a workout
+    @State private var planning: Recommendation?
 
     // compact = iPhone, regular = iPad
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -28,7 +30,12 @@ struct RecommendationsView: View {
                     LazyVGrid(columns: gridColumns, spacing: 12) {
                         ForEach(viewModel.shownRecommendations) { recommendation in
                             RecommendationCard(recommendation: recommendation) {
-                                withAnimation { viewModel.add(recommendation) }
+                                // workouts open the plan screen (Feature 3), the rest are added straight away
+                                if recommendation.kind == .workout {
+                                    planning = recommendation
+                                } else {
+                                    withAnimation { viewModel.add(recommendation) }
+                                }
                             } onDismiss: {
                                 withAnimation { viewModel.dismiss(recommendation) }
                             }
@@ -60,6 +67,11 @@ struct RecommendationsView: View {
                     viewModel.showWhy = true
                 }
                 .tint(Theme.brandPrimary)
+            }
+        }
+        .sheet(item: $planning) { recommendation in
+            PlanFromSuggestionView {
+                withAnimation { viewModel.add(recommendation) }
             }
         }
         .sheet(isPresented: $viewModel.showWhy) {

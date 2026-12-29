@@ -83,8 +83,9 @@ final class WeightHistoryViewModel {
         await wellness.loadWeights()
     }
 
-    func confirmDelete() async {
-        guard let entry = entryToDelete else { return }
+    // the item is passed in, because closing the dialog clears entryToDelete before this runs
+    func confirmDelete(_ entry: WeightEntry?) async {
+        guard let entry else { return }
         entryToDelete = nil
         await wellness.deleteWeightEntry(entry)
     }

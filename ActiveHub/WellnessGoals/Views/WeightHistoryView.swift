@@ -73,7 +73,9 @@ struct WeightHistoryView: View {
         .confirmationDialog("Delete this weigh-in?", isPresented: showDeleteDialog,
                             titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
-                Task { await viewModel.confirmDelete() }
+                // read it now, the dialog clears it as it closes
+                let item = viewModel.entryToDelete
+                Task { await viewModel.confirmDelete(item) }
             }
         } message: {
             Text("This can't be undone.")

@@ -77,7 +77,7 @@ struct SetGoalsView: View {
     // a text field for a whole number with its unit on the right
     private func numberRow(value: Binding<Int>, unit: String, keyboard: UIKeyboardType) -> some View {
         HStack {
-            TextField("0", value: value, format: .number)
+            LiveNumberField(value: value)
                 .keyboardType(keyboard)
             Text(unit)
                 .foregroundStyle(Theme.textSecondary)
@@ -87,7 +87,7 @@ struct SetGoalsView: View {
     // same, for decimal numbers
     private func numberRow(value: Binding<Double>, unit: String, keyboard: UIKeyboardType) -> some View {
         HStack {
-            TextField("0", value: value, format: .number)
+            LiveNumberField(value: value)
                 .keyboardType(keyboard)
             Text(unit)
                 .foregroundStyle(Theme.textSecondary)

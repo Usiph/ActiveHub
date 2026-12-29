@@ -28,7 +28,7 @@ struct DailyCheckInView: View {
 
             Section("Steps") {
                 HStack {
-                    TextField("0", value: $viewModel.steps, format: .number)
+                    LiveNumberField(value: $viewModel.steps)
                         .keyboardType(.numberPad)
                     Text("steps")
                         .foregroundStyle(Theme.textSecondary)
@@ -99,7 +99,7 @@ struct DailyCheckInView: View {
 
     private func numberRow(value: Binding<Double>, unit: String) -> some View {
         HStack {
-            TextField("0", value: value, format: .number)
+            LiveNumberField(value: value)
                 .keyboardType(.decimalPad)
             Text(unit)
                 .foregroundStyle(Theme.textSecondary)
