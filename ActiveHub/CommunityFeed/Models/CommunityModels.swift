@@ -84,7 +84,7 @@ struct Post: Identifiable, Codable {
     var authorName: String
     var text: String
     var photoUrl: String?
-    var attachmentType: String?     // "workout", "badge", "milestone" or "coachTip". Features 3, 5 and 9 can fill these in
+    var attachmentType: String?     // "workout", "badge" or "coachTip". Features 3, 5 and 9 can fill these in
     var attachmentTitle: String?    // optional title for the attachment box, for example "7-day streak"
     var attachmentDetail: String?   // optional second line, for example "Leg day, 45 minutes"
     var attachmentValue: Double?    // with attachmentGoal and attachmentUnit the card shows a progress

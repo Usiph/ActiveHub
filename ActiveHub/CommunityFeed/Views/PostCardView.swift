@@ -220,12 +220,12 @@ struct PostCard: View {
         switch type {
         case "workout": return ("figure.run", "Finished workout")
         case "badge": return ("rosette", "New badge")
-        default: return ("sparkles", "Milestone")
+        default: return ("sparkles", "Shared update")
         }
     }
 
-    // box under the text for a shared workout, badge or milestone (filled by features 3 and 5).
-    // With a value and a goal it shows progress: 5,240 of 7,500 steps · 70%
+    // Box under the text for a shared workout or badge.
+    // With a value and a goal it shows progress: 5,240 of 7,500 steps · 70%.
     @ViewBuilder
     private func attachmentBox(_ type: String) -> some View {
         if let value = post.attachmentValue, let goal = post.attachmentGoal, goal > 0 {

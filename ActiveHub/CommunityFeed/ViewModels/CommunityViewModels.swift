@@ -17,6 +17,8 @@ final class FeedViewModel {
     var storyFriends: [CommunityMember] = []   // the "Friends today" row
     var friendSince: [String: Date] = [:]      // friend id -> date the friendship started
     var myGroups: [CommunityGroup] = []        // groups I am a member of
+    var todayWorkouts: [WorkoutSession] = []
+    var earnedBadges: [Badge] = []
     var sharesWithFriends = true               // my "share with friends" privacy setting
     var isLoading = false
     var hasLoaded = false
@@ -76,11 +78,31 @@ final class FeedViewModel {
         guard let me = service.uid else { return }
         if let groups = try? await service.fetchMyGroups() { myGroups = groups }
         if let member = try? await service.fetchMember(me) { sharesWithFriends = member.sharesWithFriends }
+
+        if let saved = try? await AchievementService.loadSaved(userID: me) {
+            earnedBadges = Badge.all.filter { saved.earned[$0.id] != nil }
+        }
+
+        do {
+            let repository: WorkoutScheduleRepository
+            if let firestoreRepository = try? await FirestoreWorkoutRepository.connect() {
+                repository = firestoreRepository
+            } else {
+                repository = LocalWorkoutScheduleRepository()
+            }
+            let sessions = try await repository.loadSessions()
+            todayWorkouts = sessions
+                .filter { ScheduleCalendar.calendar.isDateInToday($0.startedAt) }
+                .sorted { $0.startedAt > $1.startedAt }
+        } catch {
+            todayWorkouts = []
+        }
     }
 
     // Uploads the photo (Cloudinary) first, then saves the post. Returns the new post, or nil after
     // showing the error.
     func createPost(text: String, visibility: String, attachmentType: String?,
+                    attachmentTitle: String? = nil, attachmentDetail: String? = nil,
                     image: UIImage?, group: CommunityGroup?) async -> Post? {
         do {
             var photoUrl: String?
@@ -88,7 +110,10 @@ final class FeedViewModel {
                 photoUrl = try await CloudinaryManager.shared.uploadImage(image)
             }
             let post = try await service.createPost(text: text, visibility: visibility, photoUrl: photoUrl,
-                                                    attachmentType: attachmentType, group: group)
+                                                    attachmentType: attachmentType,
+                                                    attachmentTitle: attachmentTitle,
+                                                    attachmentDetail: attachmentDetail,
+                                                    group: group)
             // show it at the top of the feed straight away
             posts.insert(post, at: 0)
             errorText = nil

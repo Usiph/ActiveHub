@@ -275,6 +275,7 @@ struct FriendProfileView: View {
         .padding(.vertical, 18)
         .cardStyle()
     }
+}
 
 // MARK: - Friend options (Figma: FriendOptions, ConfirmFriendAction)
 

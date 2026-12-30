@@ -98,7 +98,7 @@ struct CommunityFeedView: View {
                         Text("Share an update")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.textPrimary)
-                        Text("Post a win, milestone, or photo")
+                        Text("Share a workout, badge, or photo")
                             .font(.caption)
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)

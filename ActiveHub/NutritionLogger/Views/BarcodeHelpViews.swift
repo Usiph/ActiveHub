@@ -2,8 +2,7 @@
 //  BarcodeHelpViews.swift
 //  ActiveHub
 //
-//  Feature 4: the screens that help when scanning does not work (Figma: BarcodeNotFound,
-//  CameraAccessNeeded). Every one of them offers a way to still log the food.
+//
 //
 
 import SwiftUI

@@ -304,7 +304,10 @@ final class CommunityService {
         let me = try requireUid()
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         let hasPhoto = !(photoUrl?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
-        guard !trimmed.isEmpty || hasPhoto else { throw CommunityError.invalid("A post can't be empty.") }
+        let hasShareableAttachment = attachmentType == "badge" || attachmentType == "workout"
+        guard !trimmed.isEmpty || hasPhoto || hasShareableAttachment else {
+            throw CommunityError.invalid("A post can't be empty.")
+        }
         guard trimmed.count <= 500 else { throw CommunityError.invalid("A post can have up to 500 characters.") }
 
         // a group post must go to a group the author is still a member of
