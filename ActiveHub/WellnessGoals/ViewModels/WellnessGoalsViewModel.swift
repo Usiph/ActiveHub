@@ -302,7 +302,8 @@ final class WellnessGoalsViewModel {
         weights.append(entry)
         weights.sort { $0.date < $1.date }
 
-        if Calendar.current.isDateInToday(entry.date) {
+        // the newest weigh-in is my current weight, even if I added it for an earlier day
+        if let latest = weights.last, isSameDay(latest.date, entry.date) {
             today.currentWeightKg = entry.weightKg
             saveToday()
             updateProfile(["weightKg": entry.weightKg])
@@ -405,6 +406,15 @@ final class WellnessGoalsViewModel {
 
             // the real weigh-ins, so the suggestions use them (not the samples)
             weights = try await service.loadWeights()
+
+            // the weigh-ins are the real record: the first one is where I started, the newest is now
+            if let first = weights.first, let latest = weights.last,
+               today.startWeightKg != first.weightKg || today.currentWeightKg != latest.weightKg {
+                today.startWeightKg = first.weightKg
+                today.currentWeightKg = latest.weightKg
+                try await service.saveToday(today)
+                updateProfile(["weightKg": latest.weightKg])
+            }
 
             // the last 30 days, for the water streak
             pastDays = try await service.loadRecentDays()
