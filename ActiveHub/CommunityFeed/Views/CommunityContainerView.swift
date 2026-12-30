@@ -2,8 +2,7 @@
 //  CommunityContainerView.swift
 //  ActiveHub
 //
-//  Root of the Community tab. Owns the row of section buttons from the Figma design and shows
-//  the chosen section. FOR Teammates: replace the placeholder of your section with your own view.
+//  Root of the Community tab. Owns section navigation and the selected section.
 //
 
 import SwiftUI
@@ -15,43 +14,50 @@ enum CommunitySection: String, CaseIterable, Identifiable {
     case friends = "Friends"
 
     var id: String { rawValue }
+
+    var symbolName: String {
+        switch self {
+        case .feed: "text.bubble"
+        case .groups: "person.3"
+        case .challenges: "flag"
+        case .friends: "person.2"
+        }
+    }
 }
 
 struct CommunityContainerView: View {
     @State private var section: CommunitySection = .feed
-    @State private var feedIsEmpty = false
-    // one friends model for the Feed and Friends sections, so the pending-requests badge stays right
+    // Shared by Feed and Friends so the pending request badge stays current.
     @State private var friendsViewModel = FriendsViewModel()
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(heading.title)
-                    .font(.title2)
-                    .foregroundStyle(Theme.textPrimary)
-                Text(heading.subtitle)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Theme.screenPadding)
-            .padding(.top, 8)
-            .accessibilityElement(children: .combine)
+            Text(section.rawValue)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Theme.screenPadding)
+                .padding(.top, 12)
+                .padding(.bottom, 10)
+                .accessibilityAddTraits(.isHeader)
 
             sectionButtons
+                .padding(.bottom, 8)
 
-            switch section {
-            case .feed:
-                CommunityFeedView(friendsViewModel: friendsViewModel,
-                                  onBrowseGroups: { section = .groups },
-                                  onEmptyChange: { feedIsEmpty = $0 })   // Feature 8
-            case .groups:
-                GroupsView()   // Feature 8
-            case .challenges:
-                ChallengesView()   // Feature 7
-            case .friends:
-                FriendsView(viewModel: friendsViewModel)   // Feature 8
+            Group {
+                switch section {
+                case .feed:
+                    CommunityFeedView(friendsViewModel: friendsViewModel,
+                                      onBrowseGroups: { section = .groups })
+                case .groups:
+                    GroupsView()
+                case .challenges:
+                    ChallengesView()
+                case .friends:
+                    FriendsView(viewModel: friendsViewModel)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Theme.bgScreen)
         .navigationTitle("Community")
@@ -59,62 +65,50 @@ struct CommunityContainerView: View {
         .task { await friendsViewModel.load() }
     }
 
-    // the title under the top bar changes with the section, as in the Figma frames
-    private var heading: (title: String, subtitle: String) {
-        switch section {
-        case .feed:
-            return feedIsEmpty
-                ? ("Your feed starts here", "Add friends or join a group to see updates")
-                : ("Stronger together", "Friends’ progress, tips and wins.")
-        case .groups:
-            return ("Find your people", "Join a group that fits your interests")
-        case .challenges:
-            return ("Challenges", "Friendly goals keep the momentum going.")
-        case .friends:
-            return ("Your friends", "Your community, all in one place.")
-        }
-    }
-
-    // pill buttons from Figma: the chosen one has the light orange background
     private var sectionButtons: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(CommunitySection.allCases) { item in
-                    let selected = item == section
-                    Button {
+        HStack(spacing: 4) {
+            ForEach(CommunitySection.allCases) { item in
+                let selected = item == section
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
                         section = item
-                    } label: {
-                        HStack(spacing: 6) {
-                            Text(item.rawValue)
-                            // number of friend requests waiting for an answer
+                    }
+                } label: {
+                    VStack(spacing: 4) {
+                        ZStack(alignment: .topTrailing) {
+                            Image(systemName: item.symbolName)
+                                .font(.system(size: 18, weight: selected ? .semibold : .regular))
+                                .frame(width: 28, height: 22)
                             if item == .friends && !friendsViewModel.incoming.isEmpty {
                                 Text("\(friendsViewModel.incoming.count)")
-                                    .font(.caption2.weight(.bold))
+                                    .font(.system(size: 9, weight: .bold))
                                     .foregroundStyle(Theme.textInverse)
-                                    .frame(minWidth: 18, minHeight: 18)
+                                    .frame(minWidth: 15, minHeight: 15)
                                     .background(Theme.brandAccent, in: .circle)
+                                    .offset(x: 7, y: -5)
                                     .accessibilityHidden(true)
                             }
                         }
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(selected ? Theme.brandOnTint : Theme.textSecondary)
-                            .padding(.horizontal, 14)
-                            .frame(minHeight: 44)
-                            .background(selected ? Theme.brandTint : Theme.bgCard, in: .rect(cornerRadius: 10))
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10)
-                                    .stroke(selected ? Color.clear : Theme.border)
-                            )
+                        Text(item.rawValue)
+                            .font(.caption2.weight(selected ? .semibold : .medium))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                    .accessibilityLabel(item == .friends && !friendsViewModel.incoming.isEmpty
-                                        ? "Friends, \(friendsViewModel.incoming.count) pending requests" : item.rawValue)
+                    .foregroundStyle(selected ? Theme.textInverse : Theme.textSecondary)
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                    .background(selected ? Theme.brandAccent : Color.clear, in: .rect(cornerRadius: 13))
+                    .contentShape(.rect(cornerRadius: 13))
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityLabel(item == .friends && !friendsViewModel.incoming.isEmpty
+                                    ? "Friends, \(friendsViewModel.incoming.count) pending requests" : item.rawValue)
             }
-            .padding(.horizontal, Theme.screenPadding)
-            .padding(.vertical, 6)
         }
+        .padding(4)
+        .background(Theme.bgCard, in: .rect(cornerRadius: 17))
+        .overlay(RoundedRectangle(cornerRadius: 17).stroke(Theme.border, lineWidth: 1))
+        .padding(.horizontal, Theme.screenPadding)
     }
 }
 
