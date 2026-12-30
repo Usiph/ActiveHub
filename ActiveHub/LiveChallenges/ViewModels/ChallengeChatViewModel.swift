@@ -103,6 +103,10 @@ final class ChallengeChatViewModel {
 
         isSending = true
         defer { isSending = false }
+        // the name loads when the chat opens; if I send very fast it may not be there yet
+        if myName == "Me" {
+            myName = await service.myName()
+        }
         do {
             try await service.sendMessage(text, name: myName, challengeID: challenge.id)
         } catch {
