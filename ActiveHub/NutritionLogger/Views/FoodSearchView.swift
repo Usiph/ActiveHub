@@ -387,6 +387,11 @@ struct FoodDetailsView: View {
                     SectionCaption("Log to meal")
                     MealChips(selection: $meal)
                 }
+
+                // foods from a barcode come from Open Food Facts, which must be credited
+                if item.id.hasPrefix("barcode-") {
+                    OpenFoodFactsAttribution()
+                }
             }
             .padding(.horizontal, Theme.screenPadding)
             .padding(.top, 8)
