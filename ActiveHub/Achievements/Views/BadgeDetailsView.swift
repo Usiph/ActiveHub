@@ -15,9 +15,11 @@ struct BadgeDetailsView: View {
 
     let badge: Badge
 
-    init(badge: Badge, model: AchievementsViewModel = AchievementsViewModel()) {
+    // The view model is main actor-isolated, so it's created inside the
+    // init body rather than as a default argument expression.
+    init(badge: Badge, model: AchievementsViewModel? = nil) {
         self.badge = badge
-        _model = State(initialValue: model)
+        _model = State(initialValue: model ?? AchievementsViewModel())
     }
 
     private var earnedDate: Date? { model.result.earnedDate(badge) }

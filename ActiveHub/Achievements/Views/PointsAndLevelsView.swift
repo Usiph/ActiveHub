@@ -10,8 +10,10 @@ import SwiftUI
 struct PointsAndLevelsView: View {
     @State private var model: AchievementsViewModel
 
-    init(model: AchievementsViewModel = AchievementsViewModel()) {
-        _model = State(initialValue: model)
+    // The view model is main actor-isolated, so it's created inside the
+    // init body rather than as a default argument expression.
+    init(model: AchievementsViewModel? = nil) {
+        _model = State(initialValue: model ?? AchievementsViewModel())
     }
 
     var body: some View {
