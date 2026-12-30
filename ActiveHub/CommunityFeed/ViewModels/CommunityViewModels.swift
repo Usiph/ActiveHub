@@ -14,7 +14,6 @@ import UIKit
 @Observable
 final class FeedViewModel {
     var posts: [Post] = []
-    var storyFriends: [CommunityMember] = []   // the "Friends today" row
     var friendSince: [String: Date] = [:]      // friend id -> date the friendship started
     var myGroups: [CommunityGroup] = []        // groups I am a member of
     var todayWorkouts: [WorkoutSession] = []
@@ -28,7 +27,6 @@ final class FeedViewModel {
 
     var myId: String? { service.uid }
 
-    // a friend of the "Friends today" row, with the date the friendship started
     func entry(for member: CommunityMember) -> FriendEntry {
         FriendEntry(member: member, since: friendSince[member.id] ?? Date())
     }
@@ -61,7 +59,6 @@ final class FeedViewModel {
             let friends = try await service.fetchMembers(ids: Array(Set(friendIds)))
             // only members who turned sharing on appear in feeds
             let visible = friends.filter { $0.sharesWithFriends }
-            storyFriends = visible
             myGroups = try await service.fetchMyGroups()
             posts = try await service.fetchFeed(authorIds: visible.map { $0.id },
                                                 groupIds: myGroups.compactMap { $0.id },

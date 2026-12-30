@@ -132,6 +132,14 @@ struct CommunityScroll<Content: View>: View {
 
     var body: some View {
         ScrollView {
+            GeometryReader { geometry in
+                Color.clear.preference(
+                    key: CommunityScrollOffsetKey.self,
+                    value: geometry.frame(in: .named("CommunityScroll")).minY
+                )
+            }
+            .frame(height: 0)
+
             VStack(alignment: .leading, spacing: 14) {
                 content
             }
@@ -141,8 +149,17 @@ struct CommunityScroll<Content: View>: View {
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
         }
+        .coordinateSpace(name: "CommunityScroll")
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.bgScreen)
+    }
+}
+
+struct CommunityScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 

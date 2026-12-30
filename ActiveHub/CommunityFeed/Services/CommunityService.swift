@@ -191,6 +191,22 @@ final class CommunityService {
         try? await db.collection(Collections.friendships).document(friendshipId(me, other)).delete()
     }
 
+    func fetchBlockedMembers() async throws -> [CommunityMember] {
+        let me = try requireUid()
+        let snapshot = try await db.collection(Collections.blocks)
+            .whereField("blockerId", isEqualTo: me)
+            .getDocuments()
+        let ids = snapshot.documents.compactMap { $0.data()["blockedId"] as? String }
+        return try await fetchMembers(ids: ids).sorted {
+            $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
+    }
+
+    func unblock(_ other: String) async throws {
+        let me = try requireUid()
+        try await db.collection(Collections.blocks).document("\(me)_\(other)").delete()
+    }
+
     // Everyone I blocked and everyone who blocked me. They are hidden from each other.
     func blockedIds() async throws -> Set<String> {
         let me = try requireUid()

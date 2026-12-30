@@ -75,14 +75,17 @@ struct FriendOutcomeView: View {
 struct FriendProfileView: View {
     let friend: FriendEntry
     let viewModel: FriendsViewModel
+    let showsFriendshipManagement: Bool
     // goes back to the screen the friend was opened from
     let onDone: () -> Void
 
     @State private var profile: FriendFeedViewModel
 
-    init(friend: FriendEntry, viewModel: FriendsViewModel, onDone: @escaping () -> Void) {
+    init(friend: FriendEntry, viewModel: FriendsViewModel,
+         showsFriendshipManagement: Bool = true, onDone: @escaping () -> Void) {
         self.friend = friend
         self.viewModel = viewModel
+        self.showsFriendshipManagement = showsFriendshipManagement
         self.onDone = onDone
         _profile = State(initialValue: FriendFeedViewModel(member: friend.member))
     }
@@ -91,24 +94,26 @@ struct FriendProfileView: View {
         CommunityScroll {
             profileHeader
 
-            NavigationLink {
-                FriendOptionsView(friend: friend, viewModel: viewModel, showsProfileLink: false, onDone: onDone)
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "ellipsis")
-                    Text("Manage friendship")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
+            if showsFriendshipManagement {
+                NavigationLink {
+                    FriendOptionsView(friend: friend, viewModel: viewModel, showsProfileLink: false, onDone: onDone)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "ellipsis")
+                        Text("Manage friendship")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 50)
+                    .background(Theme.bgCard, in: .rect(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
                 }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.horizontal, 16)
-                .frame(minHeight: 50)
-                .background(Theme.bgCard, in: .rect(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+                .buttonStyle(.plain)
             }
-            .buttonStyle(.plain)
 
             if profile.isLoading && !profile.hasLoaded {
                 ProgressView()
@@ -151,9 +156,15 @@ struct FriendProfileView: View {
                 .foregroundStyle(Theme.textPrimary)
                 .multilineTextAlignment(.center)
 
-            Label("Friends since \(friend.since.formatted(.dateTime.month(.wide).year()))", systemImage: "person.2.fill")
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Theme.textSecondary)
+            if showsFriendshipManagement {
+                Label("Friends since \(friend.since.formatted(.dateTime.month(.wide).year()))", systemImage: "person.2.fill")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.textSecondary)
+            } else {
+                Label("Community member", systemImage: "person.fill")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.textSecondary)
+            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)

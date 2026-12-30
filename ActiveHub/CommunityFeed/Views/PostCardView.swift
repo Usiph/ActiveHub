@@ -17,6 +17,7 @@ struct PostCard: View {
     var showsGroup = true
     let onLike: () -> Void
     let onDelete: () -> Void
+    var onAuthorTap: (() -> Void)? = nil
 
     @State private var showReport = false
     @State private var confirmDelete = false
@@ -176,17 +177,17 @@ struct PostCard: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            CommunityAvatar(name: post.authorName, size: 40)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(post.authorName)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(1)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(Theme.textSecondary)
+            if let onAuthorTap {
+                Button(action: onAuthorTap) {
+                    authorIdentity
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("View \(post.authorName)’s profile")
+                .accessibilityHint("Opens this community member’s profile")
+            } else {
+                authorIdentity
             }
+
             Spacer(minLength: 8)
 
             Text(badgeText)
@@ -197,6 +198,22 @@ struct PostCard: View {
                 .background(isCoachTip ? Theme.brandTintSoft : Theme.brandTint, in: .capsule)
                 .fixedSize()
         }
+    }
+
+    private var authorIdentity: some View {
+        HStack(spacing: 12) {
+            CommunityAvatar(name: post.authorName, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(post.authorName)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary)
+                    .lineLimit(1)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle(Theme.textSecondary)
+            }
+        }
+        .contentShape(.rect)
     }
 
     // "Posted in Weekend Walkers", opens the group
