@@ -14,9 +14,10 @@ import UIKit
 @Observable
 final class FeedViewModel {
     var posts: [Post] = []
-    var storyFriends: [CommunityMember] = []   // the "Friends today" row
     var friendSince: [String: Date] = [:]      // friend id -> date the friendship started
     var myGroups: [CommunityGroup] = []        // groups I am a member of
+    var todayWorkouts: [WorkoutSession] = []
+    var earnedBadges: [Badge] = []
     var sharesWithFriends = true               // my "share with friends" privacy setting
     var isLoading = false
     var hasLoaded = false
@@ -26,7 +27,6 @@ final class FeedViewModel {
 
     var myId: String? { service.uid }
 
-    // a friend of the "Friends today" row, with the date the friendship started
     func entry(for member: CommunityMember) -> FriendEntry {
         FriendEntry(member: member, since: friendSince[member.id] ?? Date())
     }
@@ -59,7 +59,6 @@ final class FeedViewModel {
             let friends = try await service.fetchMembers(ids: Array(Set(friendIds)))
             // only members who turned sharing on appear in feeds
             let visible = friends.filter { $0.sharesWithFriends }
-            storyFriends = visible
             myGroups = try await service.fetchMyGroups()
             posts = try await service.fetchFeed(authorIds: visible.map { $0.id },
                                                 groupIds: myGroups.compactMap { $0.id },
@@ -76,11 +75,31 @@ final class FeedViewModel {
         guard let me = service.uid else { return }
         if let groups = try? await service.fetchMyGroups() { myGroups = groups }
         if let member = try? await service.fetchMember(me) { sharesWithFriends = member.sharesWithFriends }
+
+        if let saved = try? await AchievementService.loadSaved(userID: me) {
+            earnedBadges = Badge.all.filter { saved.earned[$0.id] != nil }
+        }
+
+        do {
+            let repository: WorkoutScheduleRepository
+            if let firestoreRepository = try? await FirestoreWorkoutRepository.connect() {
+                repository = firestoreRepository
+            } else {
+                repository = LocalWorkoutScheduleRepository()
+            }
+            let sessions = try await repository.loadSessions()
+            todayWorkouts = sessions
+                .filter { ScheduleCalendar.calendar.isDateInToday($0.startedAt) }
+                .sorted { $0.startedAt > $1.startedAt }
+        } catch {
+            todayWorkouts = []
+        }
     }
 
     // Uploads the photo (Cloudinary) first, then saves the post. Returns the new post, or nil after
     // showing the error.
     func createPost(text: String, visibility: String, attachmentType: String?,
+                    attachmentTitle: String? = nil, attachmentDetail: String? = nil,
                     image: UIImage?, group: CommunityGroup?) async -> Post? {
         do {
             var photoUrl: String?
@@ -88,7 +107,10 @@ final class FeedViewModel {
                 photoUrl = try await CloudinaryManager.shared.uploadImage(image)
             }
             let post = try await service.createPost(text: text, visibility: visibility, photoUrl: photoUrl,
-                                                    attachmentType: attachmentType, group: group)
+                                                    attachmentType: attachmentType,
+                                                    attachmentTitle: attachmentTitle,
+                                                    attachmentDetail: attachmentDetail,
+                                                    group: group)
             // show it at the top of the feed straight away
             posts.insert(post, at: 0)
             errorText = nil
@@ -331,11 +353,12 @@ final class FriendsViewModel {
 @Observable
 final class FriendFeedViewModel {
     var posts: [Post] = []
+    var earnedBadgeIDs: Set<String> = []
     var isLoading = false
     var hasLoaded = false
     var errorText: String?
 
-    let member: CommunityMember
+    var member: CommunityMember
     private let service = CommunityService.shared
 
     init(member: CommunityMember) {
@@ -343,17 +366,29 @@ final class FriendFeedViewModel {
     }
 
     var myId: String? { service.uid }
+    var earnedBadges: [Badge] { Badge.all.filter { earnedBadgeIDs.contains($0.id) } }
 
     func load() async {
         guard service.uid != nil, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         do {
-            // a friend who turned sharing off shows nothing
-            if member.sharesWithFriends {
-                posts = try await service.fetchFriendPosts(authorId: member.id)
-            } else {
+            let latestMember = try await service.fetchMember(member.id)
+            member = latestMember
+            guard latestMember.sharesWithFriends else {
                 posts = []
+                earnedBadgeIDs = []
+                hasLoaded = true
+                errorText = nil
+                return
+            }
+
+            async let sharedPosts = service.fetchFriendPosts(authorId: latestMember.id)
+            posts = try await sharedPosts
+            if let saved = try? await AchievementService.loadSaved(userID: latestMember.id) {
+                earnedBadgeIDs = Set(saved.earned.keys)
+            } else {
+                earnedBadgeIDs = []
             }
             hasLoaded = true
             errorText = nil

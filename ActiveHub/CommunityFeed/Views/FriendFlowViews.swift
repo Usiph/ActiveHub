@@ -75,87 +75,216 @@ struct FriendOutcomeView: View {
 struct FriendProfileView: View {
     let friend: FriendEntry
     let viewModel: FriendsViewModel
+    let showsFriendshipManagement: Bool
     // goes back to the screen the friend was opened from
     let onDone: () -> Void
 
+    @State private var profile: FriendFeedViewModel
+
+    init(friend: FriendEntry, viewModel: FriendsViewModel,
+         showsFriendshipManagement: Bool = true, onDone: @escaping () -> Void) {
+        self.friend = friend
+        self.viewModel = viewModel
+        self.showsFriendshipManagement = showsFriendshipManagement
+        self.onDone = onDone
+        _profile = State(initialValue: FriendFeedViewModel(member: friend.member))
+    }
+
     var body: some View {
         CommunityScroll {
-            ScreenHeading(title: friend.member.name,
-                          subtitle: "Friend since \(friend.since.formatted(.dateTime.month(.wide).year()))")
+            profileHeader
 
-            VStack(spacing: 10) {
-                CommunityAvatar(name: friend.member.name, size: 72)
-                    .accessibilityHidden(true)
-                Text("Connected on ActiveHub")
-                    .font(.headline)
-                    .foregroundStyle(Theme.textPrimary)
-                Text("Cheer each other on and share your progress in the community feed.")
-                    .font(.subheadline)
-                    .multilineTextAlignment(.center)
+            if showsFriendshipManagement {
+                NavigationLink {
+                    FriendOptionsView(friend: friend, viewModel: viewModel, showsProfileLink: false, onDone: onDone)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "ellipsis")
+                        Text("Manage friendship")
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Theme.textSecondary)
+                    .padding(.horizontal, 16)
+                    .frame(minHeight: 50)
+                    .background(Theme.bgCard, in: .rect(cornerRadius: 16))
+                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+                }
+                .buttonStyle(.plain)
             }
-            .frame(maxWidth: .infinity)
-            .cardStyle()
 
-            NavigationLink {
-                FriendFeedView(member: friend.member)
-            } label: {
-                ActionLabel(title: "View community feed")
-            }
-            .buttonStyle(.plain)
-
-            NavigationLink {
-                FriendOptionsView(friend: friend, viewModel: viewModel, showsProfileLink: false, onDone: onDone)
-            } label: {
-                ActionLabel(title: "Manage friendship", style: .soft)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-}
-
-// The posts a friend shared with their friends
-struct FriendFeedView: View {
-    @State private var viewModel: FriendFeedViewModel
-
-    init(member: CommunityMember) {
-        _viewModel = State(initialValue: FriendFeedViewModel(member: member))
-    }
-
-    var body: some View {
-        CommunityScroll {
-            ScreenHeading(title: "\(viewModel.member.name.firstWord)’s feed",
-                          subtitle: "Updates shared with friends")
-
-            if viewModel.isLoading && !viewModel.hasLoaded {
+            if profile.isLoading && !profile.hasLoaded {
                 ProgressView()
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 24)
-            } else if !viewModel.member.sharesWithFriends {
-                Text("\(viewModel.member.name.firstWord) isn’t sharing updates with friends right now.")
-                    .font(.subheadline)
+                    .padding(.vertical, 32)
+            } else if !profile.member.sharesWithFriends {
+                privateProfileState
+            } else {
+                badgesSection
+                postsSection
+            }
+        }
+        .refreshable { await profile.load() }
+        .errorAlert($profile.errorText)
+        .task { await profile.load() }
+        .navigationTitle("Profile")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var profileHeader: some View {
+        VStack(spacing: 12) {
+            Group {
+                if let photoURL = profile.member.photoURL, let url = URL(string: photoURL) {
+                    AsyncImage(url: url) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        CommunityAvatar(name: profile.member.name, size: 88)
+                    }
+                } else {
+                    CommunityAvatar(name: profile.member.name, size: 88)
+                }
+            }
+            .frame(width: 88, height: 88)
+            .clipShape(Circle())
+            .overlay(Circle().stroke(Theme.border, lineWidth: 1))
+            .accessibilityHidden(true)
+
+            Text(profile.member.name)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(Theme.textPrimary)
+                .multilineTextAlignment(.center)
+
+            if showsFriendshipManagement {
+                Label("Friends since \(friend.since.formatted(.dateTime.month(.wide).year()))", systemImage: "person.2.fill")
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .cardStyle()
-            } else if viewModel.posts.isEmpty {
-                Text("No posts yet. When \(viewModel.member.name.firstWord) shares something with friends, it shows up here.")
-                    .font(.subheadline)
+            } else {
+                Label("Community member", systemImage: "person.fill")
+                    .font(.footnote.weight(.medium))
                     .foregroundStyle(Theme.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .cardStyle()
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .cardStyle()
+    }
+
+    private var badgesSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Badges")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+                Text("\(profile.earnedBadges.count) earned")
+                    .font(.footnote.weight(.medium))
+                    .foregroundStyle(Theme.textSecondary)
             }
 
-            LazyVStack(spacing: 14) {
-                ForEach(viewModel.posts) { post in
-                    PostCard(post: post, myId: viewModel.myId,
-                             onLike: { Task { await viewModel.toggleLike(post) } },
-                             onDelete: {})
+            if profile.earnedBadges.isEmpty {
+                HStack(spacing: 10) {
+                    Image(systemName: "rosette")
+                        .font(.title3)
+                        .foregroundStyle(Theme.brandPrimary)
+                    Text("No badges earned yet")
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(16)
+                .background(Theme.bgCard, in: .rect(cornerRadius: 16))
+                .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 10) {
+                        ForEach(profile.earnedBadges) { badge in
+                            VStack(spacing: 8) {
+                                Image(systemName: badge.icon)
+                                    .font(.title3.weight(.semibold))
+                                    .foregroundStyle(Theme.brandOnTint)
+                                    .frame(width: 48, height: 48)
+                                    .background(Theme.brandTint, in: Circle())
+                                Text(badge.name)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Theme.textPrimary)
+                                    .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                                    .frame(width: 88)
+                            }
+                            .padding(.vertical, 12)
+                            .frame(width: 112)
+                            .background(Theme.bgCard, in: .rect(cornerRadius: 16))
+                            .overlay(RoundedRectangle(cornerRadius: 16).stroke(Theme.border))
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
                 }
             }
         }
-        .refreshable { await viewModel.load() }
-        .errorAlert($viewModel.errorText)
-        .task { await viewModel.load() }
+        .accessibilityElement(children: .contain)
+    }
+
+    private var postsSection: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Posts")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+                Text("\(profile.posts.count)")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.textSecondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Theme.bgCard, in: Capsule())
+            }
+
+            if profile.posts.isEmpty {
+                VStack(spacing: 10) {
+                    Image(systemName: "text.bubble")
+                        .font(.title2)
+                        .foregroundStyle(Theme.brandPrimary)
+                        .frame(width: 48, height: 48)
+                        .background(Theme.brandTint, in: Circle())
+                    Text("No posts yet")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 22)
+                .cardStyle()
+            } else {
+                LazyVStack(spacing: 14) {
+                    ForEach(profile.posts) { post in
+                        PostCard(post: post, myId: profile.myId,
+                                 onLike: { Task { await profile.toggleLike(post) } },
+                                 onDelete: {})
+                    }
+                }
+            }
+        }
+    }
+
+    private var privateProfileState: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "lock.fill")
+                .font(.title2)
+                .foregroundStyle(Theme.brandPrimary)
+                .frame(width: 52, height: 52)
+                .background(Theme.brandTint, in: Circle())
+            Text("Shared activity is turned off")
+                .font(.headline)
+                .foregroundStyle(Theme.textPrimary)
+            Text("This friend’s privacy settings don’t allow posts or badges to appear here.")
+                .font(.subheadline)
+                .multilineTextAlignment(.center)
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 18)
+        .cardStyle()
     }
 }
 

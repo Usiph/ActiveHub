@@ -17,7 +17,8 @@ struct CreatePostView: View {
 
     @State private var text = ""
     @State private var visibility: String
-    @State private var attachment: String?          // "badge" or "milestone"
+    @State private var selectedBadge: Badge?
+    @State private var selectedWorkout: WorkoutSession?
     @State private var pickerItem: PhotosPickerItem?
     @State private var image: UIImage?
     @State private var isLoadingPhoto = false
@@ -45,7 +46,7 @@ struct CreatePostView: View {
     }
 
     private var hasContent: Bool {
-        trimmedCount > 0 || image != nil
+        trimmedCount > 0 || image != nil || selectedBadge != nil || selectedWorkout != nil
     }
 
     private var canPost: Bool {
@@ -68,7 +69,7 @@ struct CreatePostView: View {
 
     var body: some View {
         CommunityScroll {
-            ScreenHeading(title: "Create a post", subtitle: "Share a win, milestone or moment")
+            ScreenHeading(title: "Create a post", subtitle: "Share a workout or badge")
 
             editor
 
@@ -94,7 +95,7 @@ struct CreatePostView: View {
             }
 
             Text(hasContent ? "Up to 500 characters"
-                            : "Up to 500 characters · Add text or a photo")
+                            : "Up to 500 characters · Add text, a workout, a badge, or a photo")
                 .font(.caption)
                 .foregroundStyle(Theme.textSecondary)
 
@@ -197,8 +198,8 @@ struct CreatePostView: View {
     private var attachmentChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                attachChip("Badge", icon: "rosette", type: "badge")
-                attachChip("Milestone", icon: "sparkles", type: "milestone")
+                badgeMenu
+                workoutMenu
                 Button {
                     isEditorFocused = false
                     showPhotoPicker = true
@@ -216,15 +217,46 @@ struct CreatePostView: View {
         .disabled(isPosting)
     }
 
-    // tap again to take the attachment off
-    private func attachChip(_ title: String, icon: String, type: String) -> some View {
-        Button {
-            attachment = attachment == type ? nil : type
+    private var badgeMenu: some View {
+        Menu {
+            if selectedBadge != nil {
+                Button("Remove badge", role: .destructive) { selectedBadge = nil }
+            }
+            ForEach(viewModel.earnedBadges) { badge in
+                Button {
+                    selectedBadge = badge
+                    selectedWorkout = nil
+                } label: {
+                    Label(badge.name, systemImage: badge.icon)
+                }
+            }
         } label: {
-            AttachChip(title: title, systemImage: icon, selected: attachment == type)
+            AttachChip(title: selectedBadge?.name ?? "Badge", systemImage: "rosette",
+                       selected: selectedBadge != nil)
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(attachment == type ? .isSelected : [])
+        .disabled(viewModel.earnedBadges.isEmpty && selectedBadge == nil)
+        .accessibilityLabel(selectedBadge.map { "Badge: \($0.name)" } ?? "Choose an earned badge")
+    }
+
+    private var workoutMenu: some View {
+        Menu {
+            if selectedWorkout != nil {
+                Button("Remove workout", role: .destructive) { selectedWorkout = nil }
+            }
+            ForEach(viewModel.todayWorkouts) { workout in
+                Button {
+                    selectedWorkout = workout
+                    selectedBadge = nil
+                } label: {
+                    Label(workout.name, systemImage: "figure.run")
+                }
+            }
+        } label: {
+            AttachChip(title: selectedWorkout?.name ?? "Workout", systemImage: "figure.run",
+                       selected: selectedWorkout != nil)
+        }
+        .disabled(viewModel.todayWorkouts.isEmpty && selectedWorkout == nil)
+        .accessibilityLabel(selectedWorkout.map { "Workout: \($0.name)" } ?? "Choose a workout completed today")
     }
 
     @ViewBuilder
@@ -297,8 +329,16 @@ struct CreatePostView: View {
         guard canPost else { return }
         isPosting = true
         Task {
+            let attachmentType = selectedBadge != nil ? "badge" : (selectedWorkout != nil ? "workout" : nil)
+            let attachmentTitle = selectedBadge?.name ?? selectedWorkout?.name
+            let attachmentDetail = selectedBadge?.requirement ?? selectedWorkout.map {
+                "\($0.type.rawValue) · \($0.durationMinutes) min · \($0.calories) kcal"
+            }
             let post = await viewModel.createPost(text: text, visibility: visibility,
-                                                  attachmentType: attachment, image: image,
+                                                  attachmentType: attachmentType,
+                                                  attachmentTitle: attachmentTitle,
+                                                  attachmentDetail: attachmentDetail,
+                                                  image: image,
                                                   group: visibility == "group" ? selectedGroup : nil)
             isPosting = false
             if let post {

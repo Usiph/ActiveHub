@@ -26,23 +26,20 @@ struct CommunityAvatar: View {
     }
 }
 
-// Heading and subtitle at the top of a pushed screen
+// Consistent page title used by pushed Community screens.
 struct ScreenHeading: View {
     let title: String
-    let subtitle: String
+
+    init(title: String, subtitle: String) {
+        self.title = title
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Theme.textPrimary)
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        Text(title)
+            .font(.title2.weight(.bold))
+            .foregroundStyle(Theme.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -135,6 +132,14 @@ struct CommunityScroll<Content: View>: View {
 
     var body: some View {
         ScrollView {
+            GeometryReader { geometry in
+                Color.clear.preference(
+                    key: CommunityScrollOffsetKey.self,
+                    value: geometry.frame(in: .named("CommunityScroll")).minY
+                )
+            }
+            .frame(height: 0)
+
             VStack(alignment: .leading, spacing: 14) {
                 content
             }
@@ -144,8 +149,17 @@ struct CommunityScroll<Content: View>: View {
             .frame(maxWidth: 700)
             .frame(maxWidth: .infinity)
         }
+        .coordinateSpace(name: "CommunityScroll")
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.bgScreen)
+    }
+}
+
+struct CommunityScrollOffsetKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = nextValue()
     }
 }
 

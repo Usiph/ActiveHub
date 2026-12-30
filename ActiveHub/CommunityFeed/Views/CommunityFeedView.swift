@@ -15,28 +15,21 @@ struct CommunityFeedView: View {
     @State private var createStartsWithPhoto = false
     @State private var showFindFriends = false
     @State private var selectedFriend: FriendEntry?
+    @State private var selectedProfileIsFriend = false
     @State private var skeletonPulse = false
     var onBrowseGroups: () -> Void
-    // lets the Community header switch to "Your feed starts here" while the feed is empty
-    var onEmptyChange: (Bool) -> Void
 
     init(viewModel: FeedViewModel = FeedViewModel(),
          friendsViewModel: FriendsViewModel = FriendsViewModel(),
-         onBrowseGroups: @escaping () -> Void = {},
-         onEmptyChange: @escaping (Bool) -> Void = { _ in }) {
+         onBrowseGroups: @escaping () -> Void = {}) {
         _viewModel = State(initialValue: viewModel)
         _friendsViewModel = State(initialValue: friendsViewModel)
         self.onBrowseGroups = onBrowseGroups
-        self.onEmptyChange = onEmptyChange
     }
 
     var body: some View {
         CommunityScroll {
             composeCard
-
-            if !viewModel.storyFriends.isEmpty {
-                friendsToday
-            }
 
             if viewModel.isLoading && viewModel.posts.isEmpty {
                 loadingSkeleton
@@ -49,7 +42,8 @@ struct CommunityFeedView: View {
                                  myId: viewModel.myId,
                                  canModerate: viewModel.canModerate(post),
                                  onLike: { Task { await viewModel.toggleLike(post) } },
-                                 onDelete: { Task { await viewModel.delete(post) } })
+                                 onDelete: { Task { await viewModel.delete(post) } },
+                                 onAuthorTap: { openProfile(for: post) })
                             .transition(.opacity.combined(with: .scale(scale: 0.98)))
                     }
                 }
@@ -69,7 +63,8 @@ struct CommunityFeedView: View {
             AddFriendView(viewModel: friendsViewModel)
         }
         .navigationDestination(item: $selectedFriend) { friend in
-            FriendProfileView(friend: friend, viewModel: friendsViewModel) {
+            FriendProfileView(friend: friend, viewModel: friendsViewModel,
+                              showsFriendshipManagement: selectedProfileIsFriend) {
                 selectedFriend = nil
                 Task { await viewModel.load() }
             }
@@ -79,9 +74,6 @@ struct CommunityFeedView: View {
         // coming back from a comment, a new post or a group: show the newest numbers and posts
         .onAppear {
             if viewModel.hasLoaded { Task { await viewModel.load() } }
-        }
-        .onChange(of: viewModel.hasLoaded && viewModel.posts.isEmpty, initial: true) { _, isEmpty in
-            onEmptyChange(isEmpty)
         }
     }
 
@@ -105,7 +97,7 @@ struct CommunityFeedView: View {
                         Text("Share an update")
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Theme.textPrimary)
-                        Text("Post a win, milestone, or photo")
+                        Text("Share a workout, badge, or photo")
                             .font(.caption)
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
@@ -141,53 +133,11 @@ struct CommunityFeedView: View {
         .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
     }
 
-    // MARK: - Friends today
-
-    private var friendsToday: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                SectionLabel("Friends today")
-                Text("\(viewModel.storyFriends.count)")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Theme.brandOnTint)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Theme.brandTint, in: .capsule)
-                    .accessibilityHidden(true)
-            }
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 14) {
-                    ForEach(viewModel.storyFriends) { friend in
-                        Button {
-                            selectedFriend = viewModel.entry(for: friend)
-                        } label: {
-                            VStack(spacing: 6) {
-                                CommunityAvatar(name: friend.name, size: 50)
-                                    .padding(3)
-                                    .overlay(
-                                        Circle()
-                                            .strokeBorder(Theme.brandPrimary.opacity(0.55), lineWidth: 1.5)
-                                    )
-                                Text(friend.name.firstWord)
-                                    .font(.caption.weight(.medium))
-                                    .foregroundStyle(Theme.textPrimary)
-                                    .lineLimit(1)
-                            }
-                            .frame(minWidth: 60, minHeight: 74)
-                            .contentShape(.rect)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(friend.name)
-                        .accessibilityHint("Opens their profile")
-                    }
-                }
-                .padding(.vertical, 2)
-            }
-        }
-        .padding(14)
-        .background(Theme.bgCard, in: .rect(cornerRadius: Theme.cornerRadius))
-        .shadow(color: .black.opacity(0.04), radius: 6, y: 2)
+    private func openProfile(for post: Post) {
+        guard post.authorId != viewModel.myId, post.attachmentType != "coachTip" else { return }
+        let member = CommunityMember(id: post.authorId, name: post.authorName)
+        selectedProfileIsFriend = viewModel.friendSince[post.authorId] != nil
+        selectedFriend = viewModel.entry(for: member)
     }
 
     // MARK: - Loading skeleton
@@ -280,7 +230,6 @@ struct CommunityFeedView: View {
 #Preview {
     let viewModel = FeedViewModel()
     viewModel.posts = CommunitySampleData.posts
-    viewModel.storyFriends = CommunitySampleData.members
     return NavigationStack {
         CommunityFeedView(viewModel: viewModel)
     }

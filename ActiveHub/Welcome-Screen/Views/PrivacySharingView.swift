@@ -39,9 +39,7 @@ struct PrivacySharingView: View {
 
                 VStack(spacing: 0) {
                     NavigationLink {
-                        // Feature 8: replace with BlockedUsersView()
-                        PlaceholderScreen(title: "Blocked users", owner: "Feature 8", systemImage: "nosign")
-                            .hidesTabBar()
+                        BlockedUsersView().hidesTabBar()
                     } label: {
                         LinkRow(title: "Blocked users", systemImage: "nosign")
                     }
