@@ -49,7 +49,7 @@ struct AdminTabView: View {
                 }
             }
         }
-        .tint(Theme.accent)
+        .activeHubStyle()
         .environment(admin)
         .task { await admin.loadIfNeeded() }
     }

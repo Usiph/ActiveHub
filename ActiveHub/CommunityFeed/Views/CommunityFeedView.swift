@@ -17,17 +17,13 @@ struct CommunityFeedView: View {
     @State private var selectedFriend: FriendEntry?
     @State private var skeletonPulse = false
     var onBrowseGroups: () -> Void
-    // lets the Community header switch to "Your feed starts here" while the feed is empty
-    var onEmptyChange: (Bool) -> Void
 
     init(viewModel: FeedViewModel = FeedViewModel(),
          friendsViewModel: FriendsViewModel = FriendsViewModel(),
-         onBrowseGroups: @escaping () -> Void = {},
-         onEmptyChange: @escaping (Bool) -> Void = { _ in }) {
+         onBrowseGroups: @escaping () -> Void = {}) {
         _viewModel = State(initialValue: viewModel)
         _friendsViewModel = State(initialValue: friendsViewModel)
         self.onBrowseGroups = onBrowseGroups
-        self.onEmptyChange = onEmptyChange
     }
 
     var body: some View {
@@ -79,9 +75,6 @@ struct CommunityFeedView: View {
         // coming back from a comment, a new post or a group: show the newest numbers and posts
         .onAppear {
             if viewModel.hasLoaded { Task { await viewModel.load() } }
-        }
-        .onChange(of: viewModel.hasLoaded && viewModel.posts.isEmpty, initial: true) { _, isEmpty in
-            onEmptyChange(isEmpty)
         }
     }
 

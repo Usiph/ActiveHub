@@ -60,7 +60,7 @@ struct MemberTabView: View {
                 }
             }
         }
-        .tint(Theme.accent)
+        .activeHubStyle()
     }
 }
 

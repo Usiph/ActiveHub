@@ -26,23 +26,20 @@ struct CommunityAvatar: View {
     }
 }
 
-// Heading and subtitle at the top of a pushed screen
+// Consistent page title used by pushed Community screens.
 struct ScreenHeading: View {
     let title: String
-    let subtitle: String
+
+    init(title: String, subtitle: String) {
+        self.title = title
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(.title2.weight(.semibold))
-                .foregroundStyle(Theme.textPrimary)
-            Text(subtitle)
-                .font(.subheadline)
-                .foregroundStyle(Theme.textSecondary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
+        Text(title)
+            .font(.title2.weight(.bold))
+            .foregroundStyle(Theme.textPrimary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -331,11 +331,12 @@ final class FriendsViewModel {
 @Observable
 final class FriendFeedViewModel {
     var posts: [Post] = []
+    var earnedBadgeIDs: Set<String> = []
     var isLoading = false
     var hasLoaded = false
     var errorText: String?
 
-    let member: CommunityMember
+    var member: CommunityMember
     private let service = CommunityService.shared
 
     init(member: CommunityMember) {
@@ -343,17 +344,29 @@ final class FriendFeedViewModel {
     }
 
     var myId: String? { service.uid }
+    var earnedBadges: [Badge] { Badge.all.filter { earnedBadgeIDs.contains($0.id) } }
 
     func load() async {
         guard service.uid != nil, !isLoading else { return }
         isLoading = true
         defer { isLoading = false }
         do {
-            // a friend who turned sharing off shows nothing
-            if member.sharesWithFriends {
-                posts = try await service.fetchFriendPosts(authorId: member.id)
-            } else {
+            let latestMember = try await service.fetchMember(member.id)
+            member = latestMember
+            guard latestMember.sharesWithFriends else {
                 posts = []
+                earnedBadgeIDs = []
+                hasLoaded = true
+                errorText = nil
+                return
+            }
+
+            async let sharedPosts = service.fetchFriendPosts(authorId: latestMember.id)
+            posts = try await sharedPosts
+            if let saved = try? await AchievementService.loadSaved(userID: latestMember.id) {
+                earnedBadgeIDs = Set(saved.earned.keys)
+            } else {
+                earnedBadgeIDs = []
             }
             hasLoaded = true
             errorText = nil
