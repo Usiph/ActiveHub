@@ -58,8 +58,13 @@ struct LeaderboardView: View {
                     ChallengeChatView(challenge: viewModel.challenge)
                 } label: {
                     Image(systemName: "bubble.left.and.bubble.right.fill")
+                        .overlay(alignment: .topTrailing) {
+                            if viewModel.hasUnreadChat {
+                                UnreadDot().offset(x: 4, y: -3)
+                            }
+                        }
                 }
-                .accessibilityLabel("Open challenge chat")
+                .accessibilityLabel(viewModel.hasUnreadChat ? "Open challenge chat, new messages" : "Open challenge chat")
                 .tint(Theme.brandPrimary)
             }
             ToolbarItem(placement: .topBarTrailing) {
@@ -157,7 +162,17 @@ struct LeaderboardView: View {
             NavigationLink {
                 ChallengeChatView(challenge: viewModel.challenge)
             } label: {
-                Label("Open group chat", systemImage: "bubble.left.and.bubble.right.fill")
+                HStack(spacing: 8) {
+                    Label("Open group chat", systemImage: "bubble.left.and.bubble.right.fill")
+                    if viewModel.hasUnreadChat {
+                        Text("New")
+                            .font(.caption.weight(.bold))
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2)
+                            .background(.red, in: .capsule)
+                            .foregroundStyle(.white)
+                    }
+                }
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)

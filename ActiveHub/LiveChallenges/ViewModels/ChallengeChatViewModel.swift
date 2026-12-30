@@ -72,14 +72,19 @@ final class ChallengeChatViewModel {
     func startListening() {
         guard service.isAvailable, listener == nil else { return }
         Task { myName = await service.myName() }
+        ChatReadState.markRead(challenge.id)
         listener = service.listenToMessages(challengeID: challenge.id) { [weak self] messages in
-            self?.messages = messages
+            guard let self else { return }
+            self.messages = messages
+            // the chat is open, so whatever just came in is already seen
+            ChatReadState.markRead(self.challenge.id)
         }
     }
 
     func stopListening() {
         listener?.remove()
         listener = nil
+        ChatReadState.markRead(challenge.id)
     }
 
     // MARK: - Send

@@ -266,6 +266,29 @@ final class ChallengeService {
             }
     }
 
+    // only the newest message, for the unread dot on the leaderboard
+    func listenToLatestMessage(challengeID: String,
+                               onChange: @escaping (ChatMessage?) -> Void) -> ListenerRegistration {
+        messagesRef(challengeID)
+            .order(by: "sentAt", descending: true)
+            .limit(to: 1)
+            .addSnapshotListener { snapshot, _ in
+                let latest = snapshot?.documents.first.flatMap {
+                    ChatMessage(id: $0.documentID, document: $0.data())
+                }
+                onChange(latest)
+            }
+    }
+
+    // the newest message once, for the unread dot on the challenges list
+    func latestMessage(challengeID: String) async -> ChatMessage? {
+        guard let document = try? await messagesRef(challengeID)
+            .order(by: "sentAt", descending: true)
+            .limit(to: 1)
+            .getDocuments().documents.first else { return nil }
+        return ChatMessage(id: document.documentID, document: document.data())
+    }
+
     func sendMessage(_ text: String, name: String, challengeID: String) async throws {
         let document = messagesRef(challengeID).document()
         let message = ChatMessage(id: document.documentID, senderID: currentUserID,

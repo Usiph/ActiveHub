@@ -88,6 +88,11 @@ struct ChallengesView: View {
             CreateChallengeView()
         }
         .task { await viewModel.load() }
+        // coming back from a chat: hide its dot (first time, load() above does it)
+        .onAppear {
+            guard !viewModel.challenges.isEmpty else { return }
+            Task { await viewModel.refreshUnread() }
+        }
         .confirmationDialog(removeTitle, isPresented: showRemove, titleVisibility: .visible, presenting: toRemove) { challenge in
             Button(viewModel.isCreator(of: challenge) ? "Delete challenge" : "Leave challenge", role: .destructive) {
                 Task { await viewModel.remove(challenge) }
@@ -137,6 +142,10 @@ struct ChallengesView: View {
 
             Spacer(minLength: 0)
 
+            if viewModel.unreadChats.contains(challenge.id) {
+                UnreadDot()
+                    .accessibilityLabel("New messages")
+            }
             if challenge.status == .active {
                 LiveBadge()
             }
@@ -217,4 +226,14 @@ struct LiveBadge: View {
         ChallengesView()
     }
     .preferredColorScheme(.dark)
+}
+
+// small red dot when the chat has messages I haven't read yet
+struct UnreadDot: View {
+    var body: some View {
+        Circle()
+            .fill(.red)
+            .frame(width: 10, height: 10)
+            .overlay(Circle().stroke(Theme.bgScreen, lineWidth: 1.5))
+    }
 }

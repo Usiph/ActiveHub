@@ -14,6 +14,9 @@ final class ChallengesViewModel {
     var challenges: [Challenge] = Challenge.samples
     var filter: Challenge.Status = .active
     var isLoading = false
+
+    // challenges with a chat message I haven't seen yet (red dot on the card)
+    var unreadChats: Set<String> = []
     var errorMessage: String?
 
     var shownChallenges: [Challenge] {
@@ -73,6 +76,19 @@ final class ChallengesViewModel {
         await ChallengeReminders.refresh(challenges: challenges, loggedToday: logged)
     }
 
+    // one read per active challenge: is its newest message new for me?
+    func refreshUnread() async {
+        guard service.isAvailable else { return }
+        var unread = Set<String>()
+        for challenge in challenges where challenge.status == .active {
+            let latest = await service.latestMessage(challengeID: challenge.id)
+            if ChatReadState.isUnread(latest, challengeID: challenge.id, myID: service.currentUserID) {
+                unread.insert(challenge.id)
+            }
+        }
+        unreadChats = unread
+    }
+
     func load() async {
         guard service.isAvailable else { return }
         isLoading = true
@@ -82,6 +98,7 @@ final class ChallengesViewModel {
             await refreshReminders()
             // joined and won, for the badges in Achievements (Feature 5)
             await service.saveMyStats(challenges: challenges)
+            await refreshUnread()
         } catch {
             print("Challenges load error:", error.localizedDescription)
             errorMessage = "Couldn't load your challenges. Check your connection."

@@ -20,6 +20,17 @@ final class LeaderboardViewModel {
 
     private let service = ChallengeService()
     private var listener: ListenerRegistration?
+    private var chatListener: ListenerRegistration?
+
+    // the newest chat message, and when I last opened the chat, for the red dot
+    var latestMessage: ChatMessage?
+    var lastRead: Date?
+
+    var hasUnreadChat: Bool {
+        guard let latestMessage, latestMessage.senderID != service.currentUserID else { return false }
+        guard let lastRead else { return true }
+        return latestMessage.sentAt > lastRead
+    }
 
     var challenge: Challenge
     var scores: [ChallengeScore] = ChallengeScore.samples
@@ -249,6 +260,8 @@ final class LeaderboardViewModel {
     // MARK: - Live updates
 
     func startListening() {
+        // read this every time the screen shows, so coming back from the chat clears the dot
+        lastRead = ChatReadState.lastRead(challenge.id)
         guard service.isAvailable, listener == nil else { return }
         listener = service.listenToScores(challengeID: challenge.id) { [weak self] scores in
             guard let self else { return }
@@ -262,11 +275,19 @@ final class LeaderboardViewModel {
                 checkIfIPassedSomeone()
             }
         }
+        // the chat's newest message, so the dot shows as soon as someone writes
+        if chatListener == nil {
+            chatListener = service.listenToLatestMessage(challengeID: challenge.id) { [weak self] message in
+                self?.latestMessage = message
+            }
+        }
     }
 
     // stop listening when the screen closes, so we don't keep downloading
     func stopListening() {
         listener?.remove()
         listener = nil
+        chatListener?.remove()
+        chatListener = nil
     }
 }
