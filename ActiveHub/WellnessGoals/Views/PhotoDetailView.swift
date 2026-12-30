@@ -2,12 +2,15 @@ import SwiftUI
 
 // one photo full size, opened as a sheet
 struct PhotoDetailView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     let photo: ProgressPhoto
     let onDelete: () -> Void
 
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        let _ = useMetric
         NavigationStack {
             VStack(spacing: 16) {
                 Color.clear
@@ -27,7 +30,7 @@ struct PhotoDetailView: View {
                         }
                     }
                     Spacer()
-                    Text(String(format: "%.1f kg", photo.weightKg))
+                    Text(WeightFormat.text(photo.weightKg))
                         .font(.title3.bold())
                         .foregroundStyle(Theme.brandPrimary)
                 }

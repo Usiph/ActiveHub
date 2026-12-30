@@ -6,6 +6,11 @@ final class ChallengesViewModel {
 
     private let service = ChallengeService()
 
+    // samples are for previews only; in the app the list starts empty and shows the loading state
+    init() {
+        if service.isAvailable { challenges = [] }
+    }
+
     var challenges: [Challenge] = Challenge.samples
     var filter: Challenge.Status = .active
     var isLoading = false
@@ -25,7 +30,7 @@ final class ChallengesViewModel {
         switch filter {
         case .active:   return "No active challenges. Start one and invite your friends!"
         case .upcoming: return "Nothing coming up yet."
-        case .finished: return "Finished challenges will show here."
+        case .finished: return "Completed challenges will show here."
         }
     }
 
@@ -37,6 +42,7 @@ final class ChallengesViewModel {
     func remove(_ challenge: Challenge) async {
         guard service.isAvailable else {
             challenges.removeAll { $0.id == challenge.id }
+            ChallengeReminders.remove(challenge)
             return
         }
         do {
@@ -46,6 +52,7 @@ final class ChallengesViewModel {
                 try await service.leaveChallenge(challenge)
             }
             challenges.removeAll { $0.id == challenge.id }
+            ChallengeReminders.remove(challenge)
         } catch {
             print("Remove challenge error:", error.localizedDescription)
             errorMessage = isCreator(of: challenge)
@@ -54,12 +61,27 @@ final class ChallengesViewModel {
         }
     }
 
+    // what I logged today in Wellness Goals, so the 8 pm reminder only shows if I haven't
+    private func refreshReminders() async {
+        var logged = Set<ChallengeMetric>()
+        if let today = try? await WellnessService().loadToday() {
+            for metric in ChallengeMetric.allCases
+            where metric.value(water: today.waterLitres, steps: today.steps, sleep: today.sleepHours) > 0 {
+                logged.insert(metric)
+            }
+        }
+        await ChallengeReminders.refresh(challenges: challenges, loggedToday: logged)
+    }
+
     func load() async {
         guard service.isAvailable else { return }
         isLoading = true
         defer { isLoading = false }
         do {
             challenges = try await service.loadMyChallenges()
+            await refreshReminders()
+            // joined and won, for the badges in Achievements (Feature 5)
+            await service.saveMyStats(challenges: challenges)
         } catch {
             print("Challenges load error:", error.localizedDescription)
             errorMessage = "Couldn't load your challenges. Check your connection."

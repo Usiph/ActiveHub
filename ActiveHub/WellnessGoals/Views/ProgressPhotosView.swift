@@ -2,6 +2,8 @@ import SwiftUI
 import PhotosUI
 
 struct ProgressPhotosView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     @State private var viewModel: ProgressPhotosViewModel
 
     // compact = iPhone, regular = iPad
@@ -13,6 +15,7 @@ struct ProgressPhotosView: View {
     }
 
     var body: some View {
+        let _ = useMetric
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if viewModel.photos.isEmpty {
@@ -64,7 +67,9 @@ struct ProgressPhotosView: View {
         }
         .confirmationDialog("Delete this photo?", isPresented: showDeleteDialog, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
-                Task { await viewModel.confirmDelete() }
+                // read it now, the dialog clears it as it closes
+                let item = viewModel.photoToDelete
+                Task { await viewModel.confirmDelete(item) }
             }
         } message: {
             Text("It will be removed from your progress photos.")
@@ -119,7 +124,7 @@ struct ProgressPhotosView: View {
             Text(label)
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(Theme.textPrimary)
-            Text("\(photo.date.formatted(date: .abbreviated, time: .omitted)) · \(String(format: "%.1f kg", photo.weightKg))")
+            Text("\(photo.date.formatted(date: .abbreviated, time: .omitted)) · \(WeightFormat.text(photo.weightKg))")
                 .font(.caption)
                 .foregroundStyle(Theme.textSecondary)
         }

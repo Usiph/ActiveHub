@@ -7,6 +7,15 @@ final class WellnessGoalsViewModel {
     // talks to Firestore
     private let service = WellnessService()
 
+    // the sample values are only for Xcode previews; in the app the screen starts empty
+    // until Firestore loads, so made-up numbers never flash on screen
+    init() {
+        guard service.isAvailable else { return }
+        today = DailyWellness(waterLitres: 0, sleepHours: 0, steps: 0, currentWeightKg: 0, startWeightKg: 0)
+        weights = []
+        waterStreak = 0
+    }
+
     // shown in an alert when loading or saving fails
     var errorMessage: String?
 
@@ -35,8 +44,8 @@ final class WellnessGoalsViewModel {
     // days in a row the water goal was reached (today counts once it is reached)
     var waterStreak = 3   // sample value until Firestore loads
 
-    // past days from Firestore, used to work out the streak
-    private var pastDays: [String: DailyWellness] = [:]
+    // past days from Firestore, used to work out the streak and in Check-in history
+    private(set) var pastDays: [String: DailyWellness] = [:]
 
     // a short message shown at the top when a goal is reached (hides by itself)
     var celebration: Celebration?
@@ -146,9 +155,24 @@ final class WellnessGoalsViewModel {
     // makes the suggestions from the data above
     private let engine = RecommendationEngine()
 
-    // ids of the suggestions the user added or hid
-    private var addedIDs: Set<String> = []
-    private var hiddenIDs: Set<String> = []
+    // ids of the suggestions the user added or hid today
+    // kept on the phone for the day, so they don't come back after closing the app
+    private var addedIDs: Set<String> = WellnessGoalsViewModel.savedIDs("added")
+    private var hiddenIDs: Set<String> = WellnessGoalsViewModel.savedIDs("hidden")
+
+    // one key per day, so tomorrow starts fresh
+    private static func suggestionsKey(_ kind: String) -> String {
+        let day = Date.now.formatted(.iso8601.year().month().day())
+        return "suggestions-\(kind)-\(day)"
+    }
+
+    private static func savedIDs(_ kind: String) -> Set<String> {
+        Set(UserDefaults.standard.stringArray(forKey: suggestionsKey(kind)) ?? [])
+    }
+
+    private static func saveIDs(_ ids: Set<String>, _ kind: String) {
+        UserDefaults.standard.set(Array(ids), forKey: suggestionsKey(kind))
+    }
 
     // all of today's suggestions, they change when the data changes
     var allRecommendations: [Recommendation] {
@@ -205,9 +229,9 @@ final class WellnessGoalsViewModel {
     var waterText: String       { String(format: "%.1f L", today.waterLitres) }
     var waterGoalText: String   { String(format: "of %.1f L", goals.waterLitres) }
     var waterPercentText: String { "\(Int(waterProgress * 100))%" }
-    var weightText: String      { String(format: "%.1f kg", today.currentWeightKg) }
-    var weightGoalText: String  { "Goal \(Int(goals.goalWeightKg)) kg" }
-    var sleepText: String       { "\(Int(today.sleepHours)) / \(Int(goals.sleepHours)) h" }
+    var weightText: String      { WeightFormat.text(today.currentWeightKg) }
+    var weightGoalText: String  { "Goal \(WeightFormat.whole(goals.goalWeightKg))" }
+    var sleepText: String       { "\(SleepFormat.number(today.sleepHours)) / \(SleepFormat.text(goals.sleepHours))" }
     var stepsText: String       { "\(today.steps.formatted()) / \(goals.steps.formatted())" }
 
     // MARK: - Actions
@@ -240,6 +264,29 @@ final class WellnessGoalsViewModel {
         today.mood = nil
         today.note = ""
         saveToday()
+    }
+
+    // clear the check-in of an older day (from Check-in history)
+    // its challenge score for that day goes back to 0 too, and the streak is worked out again
+    func deleteCheckIn(dayID: String) async {
+        if dayID == service.dayID(for: .now) {
+            deleteCheckIn()
+            return
+        }
+        pastDays[dayID]?.waterLitres = 0
+        pastDays[dayID]?.sleepHours = 0
+        pastDays[dayID]?.steps = 0
+        pastDays[dayID]?.mood = nil
+        pastDays[dayID]?.note = ""
+        updateStreak()
+
+        guard service.isAvailable else { return }
+        do {
+            try await service.clearCheckIn(dayID: dayID)
+            await challengeService.updateMyScores(dayID: dayID, water: 0, steps: 0, sleep: 0)
+        } catch {
+            errorMessage = "Couldn't delete this check-in. Check your connection."
+        }
     }
 
     // true if a weigh-in already exists on that day (asks before replacing it)
@@ -281,7 +328,16 @@ final class WellnessGoalsViewModel {
     }
 
     func deleteWeightEntry(_ entry: WeightEntry) async {
+        let wasLatest = weights.last.map { isSameDay($0.date, entry.date) } ?? false
         weights.removeAll { isSameDay($0.date, entry.date) }
+
+        // if the newest weigh-in was deleted, the current weight goes back to the one before it
+        // (on this screen and in the profile), so a wrong number doesn't stay
+        if wasLatest, let previous = weights.last {
+            today.currentWeightKg = previous.weightKg
+            saveToday()
+            updateProfile(["weightKg": previous.weightKg])
+        }
 
         guard service.isAvailable else { return }
         do {
@@ -381,7 +437,8 @@ final class WellnessGoalsViewModel {
         let day = today
         Task {
             await challengeService.updateMyScores(dayID: service.dayID(for: .now),
-                                                  water: day.waterLitres, steps: day.steps)
+                                                  water: day.waterLitres, steps: day.steps,
+                                                  sleep: day.sleepHours)
         }
         Task {
             do {
@@ -392,7 +449,12 @@ final class WellnessGoalsViewModel {
         }
     }
 
+    // the view sets this, so the profile kept in memory by Feature 1 changes too
+    // (without it Edit Profile shows the old weight until the app restarts)
+    var onProfileUpdate: (([String: Any]) -> Void)?
+
     private func updateProfile(_ fields: [String: Any]) {
+        onProfileUpdate?(fields)
         guard service.isAvailable else { return }
         Task {
             try? await service.updateProfile(fields)
@@ -413,6 +475,7 @@ final class WellnessGoalsViewModel {
     // mark a suggestion as added
     func add(_ recommendation: Recommendation) {
         addedIDs.insert(recommendation.id)
+        Self.saveIDs(addedIDs, "added")
         // the water tip also adds a glass
         if recommendation.id == "water" {
             addGlass()
@@ -422,11 +485,13 @@ final class WellnessGoalsViewModel {
     // hide a suggestion
     func dismiss(_ recommendation: Recommendation) {
         hiddenIDs.insert(recommendation.id)
+        Self.saveIDs(hiddenIDs, "hidden")
     }
 
     // bring back the hidden suggestions
     func showHiddenRecommendations() {
         hiddenIDs.removeAll()
+        Self.saveIDs(hiddenIDs, "hidden")
     }
 
     // MARK: - Helpers

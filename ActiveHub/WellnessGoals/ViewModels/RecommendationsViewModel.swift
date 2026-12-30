@@ -46,11 +46,11 @@ final class RecommendationsViewModel {
 
         return [
             DataRow(title: "Water", icon: "drop.fill",
-                    value: String(format: "%.1f of %.1f L", today.waterLitres, goals.waterLitres)),
+                    value: "\(today.waterLitres.formatted(.number.precision(.fractionLength(0...2)))) of \(goals.waterLitres.formatted()) L"),
             DataRow(title: "Steps", icon: "figure.walk",
                     value: "\(today.steps.formatted()) of \(goals.steps.formatted())"),
             DataRow(title: "Sleep", icon: "moon.fill",
-                    value: "\(Int(today.sleepHours)) of \(Int(goals.sleepHours)) h"),
+                    value: "\(SleepFormat.number(today.sleepHours)) of \(SleepFormat.text(goals.sleepHours))"),
             DataRow(title: "Mood", icon: "face.smiling",
                     value: today.mood?.title ?? "No check-in yet"),
             DataRow(title: "Weight (2 weeks)", icon: "scalemass",
@@ -60,7 +60,7 @@ final class RecommendationsViewModel {
 
     private var weightChangeText: String {
         guard let change = wellness.weightChange else { return "Not enough weigh-ins" }
-        return String(format: "%+.1f kg", change)
+        return WeightFormat.change(change)
     }
 
     // MARK: - Actions

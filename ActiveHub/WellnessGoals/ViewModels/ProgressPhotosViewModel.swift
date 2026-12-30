@@ -22,6 +22,8 @@ final class ProgressPhotosViewModel {
 
     init(wellness: WellnessGoalsViewModel) {
         self.wellness = wellness
+        // samples are for previews only
+        if service.isAvailable { photos = [] }
     }
 
     // MARK: - Before and after
@@ -36,7 +38,7 @@ final class ProgressPhotosViewModel {
         let days = Calendar.current.dateComponents([.day], from: first.date, to: latest.date).day ?? 0
         // both on the same day: nothing to compare yet
         guard days > 0 else { return nil }
-        return String(format: "%+.1f kg in %d %@", latest.weightKg - first.weightKg, days, days == 1 ? "day" : "days")
+        return "\(WeightFormat.change(latest.weightKg - first.weightKg)) in \(days) \(days == 1 ? "day" : "days")"
     }
 
     // MARK: - Actions
@@ -75,8 +77,9 @@ final class ProgressPhotosViewModel {
         }
     }
 
-    func confirmDelete() async {
-        guard let photo = photoToDelete else { return }
+    // the item is passed in, because closing the dialog clears photoToDelete before this runs
+    func confirmDelete(_ photo: ProgressPhoto?) async {
+        guard let photo else { return }
         photoToDelete = nil
         withAnimation { photos.removeAll { $0.id == photo.id } }
 

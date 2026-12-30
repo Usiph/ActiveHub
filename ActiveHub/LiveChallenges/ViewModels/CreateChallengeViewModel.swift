@@ -8,6 +8,13 @@ final class CreateChallengeViewModel {
 
     var title = ""
     var metric: ChallengeMetric = .water
+    var mode: ChallengeMode = .mostTotal
+    var targetText = ""
+
+    // called by the view when the type or mode changes
+    func resetTarget() {
+        targetText = Self.suggestedTarget(metric, mode)
+    }
     var startDate = Date.now
     var lengthDays = 7
     var friends: [AppUser] = []          // picked in Select Friends
@@ -42,8 +49,73 @@ final class CreateChallengeViewModel {
         return nil
     }
 
+    // MARK: - Target
+
+    // a sensible starting number when the type or mode changes
+    static func suggestedTarget(_ metric: ChallengeMetric, _ mode: ChallengeMode) -> String {
+        switch (mode, metric) {
+        case (.mostTotal, _): return ""
+        case (.dailyGoal, .water): return "2"
+        case (.dailyGoal, .steps): return "10000"
+        case (.dailyGoal, .sleep): return "8"
+        case (.firstToTarget, .water): return "10"
+        case (.firstToTarget, .steps): return "50000"
+        case (.firstToTarget, .sleep): return "40"
+        }
+    }
+
+    var target: Double? {
+        // steps like "50,000" drop the comma, litres and hours read "," as "."
+        let number = Double(targetText.replacingOccurrences(of: ",", with: metric == .steps ? "" : ".").trimmingCharacters(in: .whitespaces))
+        return number?.isFinite == true ? number : nil
+    }
+
+    // the smallest and biggest target that make sense
+    // a daily goal can't be over the daily cap, and "First to" has to be reachable in the time given
+    var targetRange: ClosedRange<Double> {
+        let cap = metric.dailyCap
+        switch mode {
+        case .mostTotal: return 0...0
+        case .dailyGoal:
+            switch metric {
+            case .water: return 0.5...cap
+            case .steps: return 1_000...cap
+            case .sleep: return 4...cap
+            }
+        case .firstToTarget:
+            let most = cap * Double(lengthDays)
+            switch metric {
+            case .water: return 1...most
+            case .steps: return 5_000...most
+            case .sleep: return 6...most
+            }
+        }
+    }
+
+    var targetError: String? {
+        guard mode != .mostTotal else { return nil }
+        guard let value = target, value > 0 else { return "Enter a target" }
+        if metric == .steps && value.rounded() != value { return "Steps have to be a whole number" }
+        let range = targetRange
+        if value < range.lowerBound { return "At least \(metric.format(range.lowerBound))" }
+        if value > range.upperBound {
+            return mode == .dailyGoal
+                ? "A day counts up to \(metric.format(range.upperBound))"
+                : "Too high to reach in \(lengthDays) days (max \(metric.format(range.upperBound)))"
+        }
+        return nil
+    }
+
+    var targetUnit: String {
+        switch metric {
+        case .water: return "L"
+        case .steps: return "steps"
+        case .sleep: return "hours"
+        }
+    }
+
     var isValid: Bool {
-        titleError == nil && friendsError == nil
+        titleError == nil && friendsError == nil && targetError == nil
     }
 
     var friendsText: String {
@@ -71,7 +143,9 @@ final class CreateChallengeViewModel {
                                   startDate: Calendar.current.startOfDay(for: startDate),
                                   endDate: endDate,
                                   creatorID: myID,
-                                  participantIDs: [myID] + friends.map(\.id))
+                                  participantIDs: [myID] + friends.map(\.id),
+                                  mode: mode,
+                                  target: mode == .mostTotal ? 0 : (target ?? 0))
 
         guard service.isAvailable else { return true }
 
@@ -83,7 +157,7 @@ final class CreateChallengeViewModel {
         var myToday: (dayID: String, value: Double)?
         if let today = try? await wellness.loadToday() {
             myToday = (wellness.dayID(for: .now),
-                       metric == .water ? today.waterLitres : Double(today.steps))
+                       metric.value(water: today.waterLitres, steps: today.steps, sleep: today.sleepHours))
         }
 
         do {

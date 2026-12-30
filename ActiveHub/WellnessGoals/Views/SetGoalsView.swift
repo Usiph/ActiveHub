@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct SetGoalsView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     // the main screen's view model, so we can save the new goals into it
     let wellness: WellnessGoalsViewModel
 
@@ -14,6 +16,7 @@ struct SetGoalsView: View {
     }
 
     var body: some View {
+        let _ = useMetric
         Form {
             Section("Daily water goal") {
                 numberRow(value: $viewModel.waterLitres, unit: "L", keyboard: .decimalPad)
@@ -21,7 +24,7 @@ struct SetGoalsView: View {
             }
 
             Section("Goal weight") {
-                numberRow(value: $viewModel.goalWeightKg, unit: "kg", keyboard: .decimalPad)
+                numberRow(value: $viewModel.goalWeight, unit: viewModel.weightUnit, keyboard: .decimalPad)
                 errorText(viewModel.weightError)
 
                 Toggle("Target date", isOn: $viewModel.hasTargetDate.animation())
@@ -37,9 +40,11 @@ struct SetGoalsView: View {
                 errorText(viewModel.stepsError)
             }
 
-            Section("Sleep goal") {
+            Section {
                 numberRow(value: $viewModel.sleepHours, unit: "hours", keyboard: .decimalPad)
                 errorText(viewModel.sleepError)
+            } header: {
+                HStack { Text("Sleep goal"); SleepGuideButton() }
             }
 
             Section {
@@ -74,7 +79,7 @@ struct SetGoalsView: View {
     // a text field for a whole number with its unit on the right
     private func numberRow(value: Binding<Int>, unit: String, keyboard: UIKeyboardType) -> some View {
         HStack {
-            TextField("0", value: value, format: .number)
+            LiveNumberField(value: value)
                 .keyboardType(keyboard)
             Text(unit)
                 .foregroundStyle(Theme.textSecondary)
@@ -84,7 +89,7 @@ struct SetGoalsView: View {
     // same, for decimal numbers
     private func numberRow(value: Binding<Double>, unit: String, keyboard: UIKeyboardType) -> some View {
         HStack {
-            TextField("0", value: value, format: .number)
+            LiveNumberField(value: value)
                 .keyboardType(keyboard)
             Text(unit)
                 .foregroundStyle(Theme.textSecondary)

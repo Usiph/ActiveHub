@@ -65,7 +65,7 @@ struct RecommendationEngine {
             title: "\(minutes) minute walk",
             detail: "About \(left.formatted()) steps left today",
             reason: "You walked \(today.steps.formatted()) of your \(goals.steps.formatted()) step goal.",
-            buttonTitle: "Add to plan",
+            buttonTitle: "Plan it",
             priority: Double(today.steps) < Double(goals.steps) * 0.3 ? .high : .medium)
     }
 
@@ -76,8 +76,8 @@ struct RecommendationEngine {
         return Recommendation(
             id: "sleep", kind: .tip,
             title: "Go to bed 30 minutes earlier",
-            detail: "You slept \(Int(today.sleepHours)) h last night",
-            reason: "Your sleep goal is \(Int(goals.sleepHours)) h, but you slept \(Int(today.sleepHours)) h.",
+            detail: "You slept \(SleepFormat.text(today.sleepHours)) last night",
+            reason: "Your sleep goal is \(SleepFormat.text(goals.sleepHours)), but you slept \(SleepFormat.text(today.sleepHours)).",
             buttonTitle: "Got it",
             priority: goals.sleepHours - today.sleepHours >= 2 ? .high : .medium)
     }
@@ -91,7 +91,7 @@ struct RecommendationEngine {
             title: "10 minute stretching",
             detail: "Light movement can help when you feel \(mood.rawValue)",
             reason: "You said you feel \(mood.rawValue) in today's check-in.",
-            buttonTitle: "Add to plan",
+            buttonTitle: "Plan it",
             priority: mood == .low ? .high : .medium)
     }
 
@@ -117,7 +117,7 @@ struct RecommendationEngine {
                 id: "goalReached", kind: .tip,
                 title: "You reached your goal weight!",
                 detail: "Set a new goal to keep going",
-                reason: String(format: "Your last weigh-in (%.1f kg) is at your goal of %.0f kg.", current, goal),
+                reason: "Your last weigh-in (\(WeightFormat.text(current))) is at your goal of \(WeightFormat.whole(goal)).",
                 buttonTitle: "Nice!",
             priority: .low)
         }
@@ -128,8 +128,8 @@ struct RecommendationEngine {
                 id: "gain", kind: .meal,
                 title: "Add a healthy snack",
                 detail: "Nuts, yogurt or a fruit smoothie",
-                reason: String(format: "Your goal (%.0f kg) is higher than your last weigh-in (%.1f kg).", goal, current),
-                buttonTitle: "Add to log",
+                reason: "Your goal (\(WeightFormat.whole(goal))) is higher than your last weigh-in (\(WeightFormat.text(current))).",
+                buttonTitle: "I'll do it",
             priority: .medium)
         }
 
@@ -139,8 +139,8 @@ struct RecommendationEngine {
                 id: "strength", kind: .workout,
                 title: "20 minute strength session",
                 detail: "Helps you keep muscle while you lose weight",
-                reason: String(format: "You lost %.1f kg in the last 2 weeks. Nice work!", -change),
-                buttonTitle: "Add to plan",
+                reason: "You lost \(WeightFormat.text(-change)) in the last 2 weeks. Nice work!",
+                buttonTitle: "Plan it",
             priority: .low)
         }
 
@@ -150,9 +150,9 @@ struct RecommendationEngine {
             title: "Protein-rich lunch bowl",
             detail: "Keeps you full for longer",
             reason: change > 0
-                ? String(format: "Your weight went up %.1f kg in the last 2 weeks, and your goal is lower.", change)
+                ? "Your weight went up \(WeightFormat.text(change)) in the last 2 weeks, and your goal is lower."
                 : "Your weight stayed the same in the last 2 weeks, and your goal is lower.",
-            buttonTitle: "Add to log",
+            buttonTitle: "I'll do it",
             priority: change > 0 ? .high : .medium)
     }
 }

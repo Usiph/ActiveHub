@@ -1,7 +1,12 @@
 import SwiftUI
 
 struct WellnessGoalsView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     @State private var viewModel = WellnessGoalsViewModel()
+    // the workout suggestion being planned, opens Plan a workout
+    @State private var planning: Recommendation?
+    @Environment(AuthViewModel.self) private var auth
     @State private var showCustomWater = false
 
     // these get bigger when the user makes the text bigger
@@ -16,6 +21,7 @@ struct WellnessGoalsView: View {
 
     // no NavigationStack here, the tab that opens this screen already has one
     var body: some View {
+        let _ = useMetric
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 headerCard
@@ -62,14 +68,30 @@ struct WellnessGoalsView: View {
                 .tint(Theme.brandPrimary)
             }
         }
+        .sheet(item: $planning) { recommendation in
+            PlanFromSuggestionView {
+                withAnimation { viewModel.add(recommendation) }
+            }
+        }
         .sheet(isPresented: $showCustomWater) {
             CustomWaterView(wellness: viewModel)
         }
         // load the saved data from Firestore when the screen opens
         .task {
+            viewModel.onProfileUpdate = { fields in
+                if let weight = fields["weightKg"] as? Double { auth.appUser?.weightKg = weight }
+                if let goal = fields["goalWeightKg"] as? Double { auth.appUser?.goalWeightKg = goal }
+            }
             await viewModel.load()
         }
-        .onAppear { isOnScreen = true }
+        .onAppear {
+            isOnScreen = true
+            // set up the water, check-in and weigh-in notifications from the saved times
+            // this also runs when coming back from Goal reminders, so new times apply right away
+            if let user = auth.appUser {
+                Task { await WellnessReminders.refresh(for: user) }
+            }
+        }
         .onDisappear { isOnScreen = false }
         .alert("Something went wrong", isPresented: showError) {
             Button("OK", role: .cancel) { }
@@ -330,6 +352,10 @@ struct WellnessGoalsView: View {
                 ProgressPhotosView(wellness: viewModel)
             }
             Divider().padding(.leading, 52)
+            linkRow("Check-in history", icon: "calendar") {
+                CheckInHistoryView(wellness: viewModel)
+            }
+            Divider().padding(.leading, 52)
             // Feature 1 has one Reminders screen for the whole app, so we link to it
             linkRow("Goal reminders", icon: "bell") {
                 RemindersView()
@@ -392,7 +418,12 @@ struct WellnessGoalsView: View {
                 LazyVGrid(columns: gridColumns, spacing: 12) {
                     ForEach(viewModel.topRecommendations) { recommendation in
                         RecommendationCard(recommendation: recommendation) {
-                            withAnimation { viewModel.add(recommendation) }
+                            // workouts open the plan screen (Feature 3), the rest are added straight away
+                            if recommendation.kind == .workout {
+                                planning = recommendation
+                            } else {
+                                withAnimation { viewModel.add(recommendation) }
+                            }
                         } onDismiss: {
                             withAnimation { viewModel.dismiss(recommendation) }
                         }
@@ -416,11 +447,13 @@ struct WellnessGoalsView: View {
     NavigationStack {
         WellnessGoalsView()
     }
+    .environment(AuthViewModel())
 }
 
 #Preview("Dark") {
     NavigationStack {
         WellnessGoalsView()
     }
+    .environment(AuthViewModel())
     .preferredColorScheme(.dark)
 }

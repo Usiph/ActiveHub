@@ -141,6 +141,9 @@ struct AccountSuspendedView: View {
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)
+
+            // Feature 10: the reason and end date the admin chose
+            SuspensionDetailsCard()
         }
     }
 }

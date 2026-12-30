@@ -26,6 +26,8 @@ final class ChallengeChatViewModel {
 
     init(challenge: Challenge) {
         self.challenge = challenge
+        // samples are for previews only
+        if service.isAvailable { messages = [] }
     }
 
     var myID: String { service.currentUserID }

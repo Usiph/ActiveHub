@@ -96,6 +96,17 @@ final class WellnessService {
         try await daysRef.document(dayID(for: .now)).setData(data)
     }
 
+    // clears the check-in of any day (water, sleep, steps, mood, note), the weight stays
+    func clearCheckIn(dayID: String) async throws {
+        try await daysRef.document(dayID).updateData([
+            "waterLitres": 0.0,
+            "sleepHours": 0.0,
+            "steps": 0,
+            "mood": FieldValue.delete(),
+            "note": ""
+        ])
+    }
+
     // MARK: - Weights
 
     // true if there is already a weigh-in on that day

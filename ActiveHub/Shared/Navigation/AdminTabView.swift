@@ -8,35 +8,38 @@
 import Foundation
 import SwiftUI
 
-// Admin tab bar. Overview, Reports, Users and Library belong to the admin features.
+// Admin tab bar. Overview, Reports, Users and Library belong to the admin features (Feature 10).
 struct AdminTabView: View {
+    // Shared by every admin tab, so a change on one tab shows on the others
+    @State private var admin = AdminViewModel()
+
     var body: some View {
         TabView {
             Tab("Overview", systemImage: "chart.bar") {
                 NavigationStack {
-                    PlaceholderScreen(title: "Overview", owner: "Admin features",
-                                      systemImage: "chart.bar")
+                    AdminOverviewView()
+                        .adminDestinations()
                 }
             }
 
             Tab("Reports", systemImage: "flag") {
                 NavigationStack {
-                    PlaceholderScreen(title: "Reports", owner: "Admin features",
-                                      systemImage: "flag")
+                    AdminReportsView()
+                        .adminDestinations()
                 }
             }
 
             Tab("Users", systemImage: "person.3") {
                 NavigationStack {
-                    PlaceholderScreen(title: "Users", owner: "Admin features",
-                                      systemImage: "person.3")
+                    AdminUsersView()
+                        .adminDestinations()
                 }
             }
 
             Tab("Library", systemImage: "books.vertical") {
                 NavigationStack {
-                    PlaceholderScreen(title: "Library", owner: "Admin features",
-                                      systemImage: "books.vertical")
+                    AdminLibraryView()
+                        .adminDestinations()
                 }
             }
 
@@ -47,6 +50,8 @@ struct AdminTabView: View {
             }
         }
         .tint(Theme.accent)
+        .environment(admin)
+        .task { await admin.loadIfNeeded() }
     }
 }
 

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct AddWeightEntryView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     // the main screen's view model, so the weight is saved there
     let wellness: WellnessGoalsViewModel
 
@@ -19,12 +21,13 @@ struct AddWeightEntryView: View {
     }
 
     var body: some View {
+        let _ = useMetric
         Form {
             Section("Weight") {
                 HStack {
-                    TextField("0", value: $viewModel.weightKg, format: .number)
+                    TextField("0", text: $viewModel.weightText)
                         .keyboardType(.decimalPad)
-                    Text("kg")
+                    Text(viewModel.unit)
                         .foregroundStyle(Theme.textSecondary)
                 }
                 if viewModel.triedToSave, let error = viewModel.weightError {
@@ -65,6 +68,15 @@ struct AddWeightEntryView: View {
         .navigationTitle(viewModel.isEditing ? "Edit Weight Entry" : "Add Weight Entry")
         .navigationBarTitleDisplayMode(.inline)
         .tint(Theme.brandPrimary)
+        // an alert, so both buttons show (a dialog hides the cancel one on iPhone)
+        .alert("Check this weight", isPresented: $viewModel.showGapDialog) {
+            Button("Save anyway") {
+                Task { await saveAfterChecks() }
+            }
+            Button("Fix it", role: .cancel) { }
+        } message: {
+            Text(viewModel.gapMessage)
+        }
         // a second entry on the same day asks before replacing the first
         .confirmationDialog("Replace this day's weight?", isPresented: $viewModel.showReplaceDialog,
                             titleVisibility: .visible) {
@@ -81,6 +93,17 @@ struct AddWeightEntryView: View {
     private func save() async {
         guard viewModel.makeEntry() != nil else { return }
 
+        // a big jump from the last weigh-in asks first, in case it's a typo
+        if let message = viewModel.unusualChange(comparedTo: wellness.weights) {
+            viewModel.gapMessage = message
+            viewModel.showGapDialog = true
+        } else {
+            await saveAfterChecks()
+        }
+    }
+
+    // the same day check, then save
+    private func saveAfterChecks() async {
         if !viewModel.isEditing, await wellness.hasWeightEntry(on: viewModel.date) {
             viewModel.showReplaceDialog = true
         } else {

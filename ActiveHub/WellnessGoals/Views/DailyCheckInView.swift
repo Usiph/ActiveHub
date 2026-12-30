@@ -21,14 +21,17 @@ struct DailyCheckInView: View {
                 errorText(viewModel.waterError)
             }
 
-            Section("Sleep") {
+            Section {
                 numberRow(value: $viewModel.sleepHours, unit: "hours")
                 errorText(viewModel.sleepError)
+            } header: {
+                // the (i) explains that 7.5 means 7 h 30 min
+                HStack { Text("Sleep"); SleepGuideButton() }
             }
 
             Section("Steps") {
                 HStack {
-                    TextField("0", value: $viewModel.steps, format: .number)
+                    LiveNumberField(value: $viewModel.steps)
                         .keyboardType(.numberPad)
                     Text("steps")
                         .foregroundStyle(Theme.textSecondary)
@@ -99,7 +102,7 @@ struct DailyCheckInView: View {
 
     private func numberRow(value: Binding<Double>, unit: String) -> some View {
         HStack {
-            TextField("0", value: value, format: .number)
+            LiveNumberField(value: value)
                 .keyboardType(.decimalPad)
             Text(unit)
                 .foregroundStyle(Theme.textSecondary)
