@@ -8,12 +8,15 @@
 import Foundation
 import Observation
 
+@MainActor
 @Observable
 final class AchievementsViewModel {
     private let tracker: AchievementTracker
 
-    init(tracker: AchievementTracker = .shared) {
-        self.tracker = tracker
+    // `.shared` is main actor-isolated, so it's resolved inside the
+    // (main actor) init body rather than as a default argument expression.
+    init(tracker: AchievementTracker? = nil) {
+        self.tracker = tracker ?? .shared
     }
 
     var result: AchievementResult { tracker.result }

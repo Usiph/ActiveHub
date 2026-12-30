@@ -69,21 +69,30 @@ class AuthViewModel {
         guard handle == nil else { return }
         handle = Auth.auth().addStateDidChangeListener { [weak self] _, user in
             guard let self else { return }
-            self.firebaseUser = user
             Task {
-                await self.loadAppUser()
+                await self.loadAppUser(for: user)
                 self.isCheckingSession = false
             }
         }
     }
 
-    // Reads users/{uid} for the signed-in person
-    func loadAppUser() async {
-        guard let uid = firebaseUser?.uid else {
+    // Reads users/{uid} for the signed-in person.
+    // The document is fetched BEFORE firebaseUser is set, and both are then set together.
+    // Otherwise `route` would briefly see "signed in, no profile" and flash MissingProfileView.
+    func loadAppUser(for user: User?) async {
+        guard let user else {
+            firebaseUser = nil
             appUser = nil
             return
         }
-        appUser = try? await UserService.loadUser(id: uid)
+        let uid = user.uid
+        let loaded = try? await UserService.loadUser(id: uid)
+
+        // During sign up the listener can fire before the new document is saved.
+        // Keep the copy signUp already put in memory instead of replacing it with nil.
+        let keepExisting = loaded == nil && appUser?.id == uid
+        if !keepExisting { appUser = loaded }
+        firebaseUser = user
         // added: only members earn points
         if appUser?.role == .member && appUser?.consentAccepted == true {
             AchievementTracker.shared.start()
@@ -118,8 +127,7 @@ class AuthViewModel {
 
     func signIn(email: String, password: String) async throws {
         let result = try await Auth.auth().signIn(withEmail: email, password: password)
-        firebaseUser = result.user
-        await loadAppUser()
+        await loadAppUser(for: result.user)
     }
 
     func sendPasswordReset(email: String) async throws {
