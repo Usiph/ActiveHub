@@ -24,6 +24,12 @@ struct MemberTabView: View {
                     // temporary list so we can open the screens that are ready
                     List {
                         NavigationLink {
+                            NutritionDiaryView()   // Feature 4
+                        } label: {
+                            Label("Nutrition", systemImage: "fork.knife")
+                        }
+
+                        NavigationLink {
                             WellnessGoalsView()   // Feature 6
                         } label: {
                             Label("Wellness Goals", systemImage: "drop.fill")
@@ -40,13 +46,19 @@ struct MemberTabView: View {
                 }
             }
 
+            Tab("Plan", systemImage: "calendar") {
+                // Feature 3 (Saeed): Weekly Schedule and Logger.
+                // WeeklyScheduleView has its own NavigationStack, so it is not wrapped in one here.
+                WeeklyScheduleView()
+            }
+
             Tab("Profile", systemImage: "person.crop.circle") {
                 NavigationStack {
                     ProfileView()
                 }
             }
         }
-        .tint(Theme.accent)
+        .activeHubStyle()
     }
 }
 

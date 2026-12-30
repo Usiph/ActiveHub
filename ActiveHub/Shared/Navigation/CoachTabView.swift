@@ -32,7 +32,7 @@ struct CoachTabView: View {
                 }
             }
         }
-        .tint(Theme.accent)
+        .activeHubStyle()
     }
 }
 

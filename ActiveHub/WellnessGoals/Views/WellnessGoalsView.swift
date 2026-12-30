@@ -1,7 +1,13 @@
 import SwiftUI
 
 struct WellnessGoalsView: View {
+    // kg or lb from Settings (Feature 1), so the weights change when it's switched
+    @AppStorage("useMetric") private var useMetric = true
     @State private var viewModel = WellnessGoalsViewModel()
+    // the workout suggestion being planned, opens Plan a workout
+    @State private var planning: Recommendation?
+    @Environment(AuthViewModel.self) private var auth
+    @State private var showCustomWater = false
 
     // these get bigger when the user makes the text bigger
     @ScaledMetric private var ringSize = 130.0
@@ -10,13 +16,15 @@ struct WellnessGoalsView: View {
     // compact = iPhone, regular = iPad (full screen)
     @Environment(\.horizontalSizeClass) private var sizeClass
 
+    // false while another screen is opened on top of this one
+    @State private var isOnScreen = false
+
     // no NavigationStack here, the tab that opens this screen already has one
     var body: some View {
+        let _ = useMetric
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Your wellness today")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.textSecondary)
+                headerCard
 
                 if sizeClass == .regular {
                     iPadLayout
@@ -33,16 +41,138 @@ struct WellnessGoalsView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Theme.bgScreen)
+        // banner that slides down when a goal is reached
+        .overlay(alignment: .top) {
+            if let celebration = viewModel.celebration {
+                celebrationBanner(celebration)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: celebration.id) {
+                        // hide it after 3 seconds
+                        try? await Task.sleep(for: .seconds(3))
+                        withAnimation { viewModel.celebration = nil }
+                    }
+            }
+        }
+        .animation(.spring(duration: 0.5), value: viewModel.celebration)
+        // a small vibration when a goal is reached
+        .sensoryFeedback(.success, trigger: viewModel.celebration?.id) { _, newID in
+            newID != nil   // only when a banner shows, not when it hides
+        }
         .navigationTitle("Wellness Goals")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("Set goals") {
-                    // TODO: go to Set Goals screen
+                NavigationLink("Set goals") {
+                    SetGoalsView(wellness: viewModel)
                 }
                 .tint(Theme.brandPrimary)
             }
         }
+        .sheet(item: $planning) { recommendation in
+            PlanFromSuggestionView {
+                withAnimation { viewModel.add(recommendation) }
+            }
+        }
+        .sheet(isPresented: $showCustomWater) {
+            CustomWaterView(wellness: viewModel)
+        }
+        // load the saved data from Firestore when the screen opens
+        .task {
+            viewModel.onProfileUpdate = { fields in
+                if let weight = fields["weightKg"] as? Double { auth.appUser?.weightKg = weight }
+                if let goal = fields["goalWeightKg"] as? Double { auth.appUser?.goalWeightKg = goal }
+            }
+            await viewModel.load()
+        }
+        .onAppear {
+            isOnScreen = true
+            // set up the water, check-in and weigh-in notifications from the saved times
+            // this also runs when coming back from Goal reminders, so new times apply right away
+            if let user = auth.appUser {
+                Task { await WellnessReminders.refresh(for: user) }
+            }
+        }
+        .onDisappear { isOnScreen = false }
+        .alert("Something went wrong", isPresented: showError) {
+            Button("OK", role: .cancel) { }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
+    }
+
+    // true while there is an error message to show
+    private var showError: Binding<Bool> {
+        Binding(
+            // only show it while this screen is the one on top
+            get: { viewModel.errorMessage != nil && isOnScreen },
+            set: { if !$0 { viewModel.errorMessage = nil } }
+        )
+    }
+
+    // MARK: - Header (streak and encouragement)
+
+    private var headerCard: some View {
+        HStack(spacing: 12) {
+            // streak flame
+            VStack(spacing: 2) {
+                Image(systemName: "flame.fill")
+                    .font(.title2)
+                    .foregroundStyle(viewModel.waterStreak > 0 ? Theme.brandPrimary : Theme.textSecondary)
+                    .symbolEffect(.bounce, value: viewModel.waterStreak)
+                Text(viewModel.streakText)
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(Theme.textPrimary)
+            }
+            .frame(minWidth: iconSize * 2)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Water streak: \(viewModel.streakText)")
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(viewModel.waterStreak > 0 ? "Water streak" : "Start a streak")
+                    .font(.caption.weight(.bold))
+                    .textCase(.uppercase)
+                    .foregroundStyle(Theme.textSecondary)
+                Text(viewModel.encouragement)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Theme.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                    .animation(.easeInOut, value: viewModel.encouragement)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(Theme.brandTintSoft, in: .rect(cornerRadius: Theme.cornerRadius))
+    }
+
+    private func celebrationBanner(_ celebration: WellnessGoalsViewModel.Celebration) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: celebration.icon)
+                .font(.title2)
+                .foregroundStyle(Theme.textInverse)
+                .symbolEffect(.bounce, value: celebration.id)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(celebration.title)
+                    .font(.headline)
+                Text(celebration.message)
+                    .font(.subheadline)
+            }
+            .foregroundStyle(Theme.textInverse)
+            Spacer(minLength: 0)
+            Image(systemName: "party.popper.fill")
+                .font(.title2)
+                .foregroundStyle(Theme.textInverse)
+        }
+        .padding(16)
+        .background(Theme.brandAccent, in: .rect(cornerRadius: 16))
+        .shadow(color: .black.opacity(0.15), radius: 10, y: 4)
+        .padding(.horizontal, Theme.screenPadding)
+        .padding(.top, 8)
+        .frame(maxWidth: 600)
+        .onTapGesture {
+            withAnimation { viewModel.celebration = nil }
+        }
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - Layouts
@@ -91,7 +221,7 @@ struct WellnessGoalsView: View {
                 quickAddButton("+1 glass") { viewModel.addGlass() }
                 quickAddButton("+500 ml") { viewModel.addHalfLitre() }
                 quickAddButton("Custom") {
-                    // TODO: open custom water screen
+                    showCustomWater = true
                 }
             }
         }
@@ -181,8 +311,8 @@ struct WellnessGoalsView: View {
 
     private var actionButtons: some View {
         HStack(spacing: 12) {
-            Button {
-                // TODO: go to daily check-in
+            NavigationLink {
+                DailyCheckInView(wellness: viewModel)
             } label: {
                 Label("Daily check-in", systemImage: "checkmark.circle")
                     .font(.headline)
@@ -192,8 +322,8 @@ struct WellnessGoalsView: View {
                     .foregroundStyle(Theme.textInverse)
             }
 
-            Button {
-                // TODO: go to add weight
+            NavigationLink {
+                AddWeightEntryView(wellness: viewModel)
             } label: {
                 Label("Weigh in", systemImage: "plus")
                     .font(.headline)
@@ -214,19 +344,29 @@ struct WellnessGoalsView: View {
 
     private var linksList: some View {
         VStack(spacing: 0) {
-            linkRow("Weight history", icon: "chart.line.uptrend.xyaxis")
+            linkRow("Weight history", icon: "chart.line.uptrend.xyaxis") {
+                WeightHistoryView(wellness: viewModel)
+            }
             Divider().padding(.leading, 52)
-            linkRow("Progress photos", icon: "photo.on.rectangle")
+            linkRow("Progress photos", icon: "photo.on.rectangle") {
+                ProgressPhotosView(wellness: viewModel)
+            }
             Divider().padding(.leading, 52)
-            linkRow("Goal reminders", icon: "bell")
+            linkRow("Check-in history", icon: "calendar") {
+                CheckInHistoryView(wellness: viewModel)
+            }
+            Divider().padding(.leading, 52)
+            // Feature 1 has one Reminders screen for the whole app, so we link to it
+            linkRow("Goal reminders", icon: "bell") {
+                RemindersView()
+            }
         }
         .background(Theme.bgCard, in: .rect(cornerRadius: Theme.cornerRadius))
     }
 
-    private func linkRow(_ title: String, icon: String) -> some View {
-        NavigationLink {
-            Text(title) // temporary, will change later
-        } label: {
+    private func linkRow<Destination: View>(_ title: String, icon: String,
+                                            @ViewBuilder destination: () -> Destination) -> some View {
+        NavigationLink(destination: destination()) {
             HStack(spacing: 12) {
                 Image(systemName: icon)
                     .font(.subheadline)
@@ -262,106 +402,34 @@ struct WellnessGoalsView: View {
                     .foregroundStyle(Theme.textPrimary)
                 Spacer()
                 NavigationLink("See all") {
-                    Text("Recommended for you") // temporary, will change later
+                    RecommendationsView(wellness: viewModel)
                 }
                 .font(.subheadline.weight(.semibold))
                 .tint(Theme.brandPrimary)
             }
             .padding(.top, 6)
 
-            if viewModel.recommendations.isEmpty {
+            if viewModel.topRecommendations.isEmpty {
                 Text("No suggestions right now. Check again later!")
                     .font(.subheadline)
                     .foregroundStyle(Theme.textSecondary)
                     .cardStyle()
             } else {
                 LazyVGrid(columns: gridColumns, spacing: 12) {
-                    ForEach(viewModel.recommendations) { recommendation in
-                        recommendationCard(recommendation)
+                    ForEach(viewModel.topRecommendations) { recommendation in
+                        RecommendationCard(recommendation: recommendation) {
+                            // workouts open the plan screen (Feature 3), the rest are added straight away
+                            if recommendation.kind == .workout {
+                                planning = recommendation
+                            } else {
+                                withAnimation { viewModel.add(recommendation) }
+                            }
+                        } onDismiss: {
+                            withAnimation { viewModel.dismiss(recommendation) }
+                        }
                     }
                 }
             }
-        }
-    }
-
-    private func recommendationCard(_ recommendation: Recommendation) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .top) {
-                Image(systemName: icon(for: recommendation.kind))
-                    .foregroundStyle(Theme.brandPrimary)
-                    .frame(width: iconSize, height: iconSize)
-                    .background(Theme.brandTint, in: .rect(cornerRadius: iconSize / 4))
-
-                Text(label(for: recommendation.kind))
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.top, 6)
-
-                Spacer()
-
-                // x button to hide the suggestion
-                Button {
-                    withAnimation { viewModel.dismiss(recommendation) }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(width: 44, height: 44) // big enough to tap
-                }
-                .accessibilityLabel("Dismiss suggestion")
-                .padding(.top, -10)
-                .padding(.trailing, -12)
-            }
-
-            Text(recommendation.title)
-                .font(.headline)
-                .foregroundStyle(Theme.textPrimary)
-
-            Text(recommendation.detail)
-                .font(.footnote)
-                .foregroundStyle(Theme.textSecondary)
-
-            Spacer(minLength: 0)
-
-            Button {
-                withAnimation { viewModel.add(recommendation) }
-            } label: {
-                Label(recommendation.isAdded ? "Added" : buttonTitle(for: recommendation.kind),
-                      systemImage: recommendation.isAdded ? "checkmark" : "plus")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-                    .background(Theme.brandTint, in: .rect(cornerRadius: 12))
-                    .foregroundStyle(Theme.brandOnTint)
-            }
-            .buttonStyle(.plain)
-            .disabled(recommendation.isAdded)
-        }
-        .frame(maxHeight: .infinity, alignment: .top)
-        .cardStyle()
-    }
-
-    private func icon(for kind: Recommendation.Kind) -> String {
-        switch kind {
-        case .workout: return "dumbbell.fill"
-        case .meal:    return "fork.knife"
-        case .tip:     return "lightbulb.fill"
-        }
-    }
-
-    private func label(for kind: Recommendation.Kind) -> String {
-        switch kind {
-        case .workout: return "WORKOUT"
-        case .meal:    return "MEAL"
-        case .tip:     return "TIP"
-        }
-    }
-
-    private func buttonTitle(for kind: Recommendation.Kind) -> String {
-        switch kind {
-        case .workout: return "Add to plan"
-        case .meal:    return "Add to log"
-        case .tip:     return "+1 glass"
         }
     }
 
@@ -379,11 +447,13 @@ struct WellnessGoalsView: View {
     NavigationStack {
         WellnessGoalsView()
     }
+    .environment(AuthViewModel())
 }
 
 #Preview("Dark") {
     NavigationStack {
         WellnessGoalsView()
     }
+    .environment(AuthViewModel())
     .preferredColorScheme(.dark)
 }
