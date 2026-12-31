@@ -47,12 +47,6 @@ struct MemberTabView: View {
                 WeeklyScheduleView()
             }
 
-            Tab("Coach", systemImage: "person.badge.plus") {
-                NavigationStack {
-                    MemberCoachInvitationsView()
-                }
-            }
-
             Tab("Profile", systemImage: "person.crop.circle") {
                 NavigationStack {
                     ProfileView()
@@ -63,7 +57,8 @@ struct MemberTabView: View {
     }
 }
 
-private struct MemberCoachInvitationsView: View {
+// opened from the Profile screen
+struct MemberCoachInvitationsView: View {
     @State private var viewModel = CoachNotesViewModel()
 
     var body: some View {

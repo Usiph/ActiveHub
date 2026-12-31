@@ -127,6 +127,8 @@ struct ProfileView: View {
             if user.role == .member {
                 link("Edit profile", "pencil") { EditProfileView() }
                 Divider()
+                link("Coach invitations", "person.badge.plus") { MemberCoachInvitationsView() }
+                Divider()
                 link("Daily targets", "target") { DailyTargetsView(isSetup: false) }
                 Divider()
                 link("Privacy and sharing", "hand.raised") { PrivacySharingView() }
