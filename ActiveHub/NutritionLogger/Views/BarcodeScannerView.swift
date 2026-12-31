@@ -2,8 +2,7 @@
 //  BarcodeScannerView.swift
 //  ActiveHub
 //
-//  Feature 4: scan a barcode with the camera, or upload a photo of one from the gallery
-//  (Figma: ScanBarcode). A found product opens Food details, where the member picks the servings
+//  Feature 4: scan a barcode with the camera (Figma: ScanBarcode). A found product opens Food details, where the member picks the servings
 //  and the meal. If the product is not found, or the database cannot be reached, a help screen opens.
 //
 //  The app needs "Privacy - Camera Usage Description" (NSCameraUsageDescription) in the target's
@@ -12,7 +11,6 @@
 
 import SwiftUI
 import AVFoundation
-import PhotosUI
 import Vision
 import VisionKit
 
@@ -39,7 +37,6 @@ struct BarcodeScannerView: View {
     @State private var isLookingUp = false
     @State private var torchOn = false
     @State private var scanTick = 0
-    @State private var photoItem: PhotosPickerItem?
 
     // the camera looks for barcodes only while nothing else is happening
     private var isScanning: Bool {
@@ -62,13 +59,6 @@ struct BarcodeScannerView: View {
                 Text("Good lighting helps us find a match.")
                     .font(.footnote)
                     .foregroundStyle(Theme.textSecondary)
-
-                // a photo of a barcode works too, and does not need the camera
-                PhotosPicker(selection: $photoItem, matching: .images, photoLibrary: .shared()) {
-                    Label("Upload a barcode photo", systemImage: "photo.on.rectangle")
-                }
-                .buttonStyle(.outline)
-                .disabled(isLookingUp)
 
                 NavigationLink {
                     ManualEntryView(viewModel: viewModel, mode: .log(meal), onFinish: onFinish)
@@ -135,22 +125,16 @@ struct BarcodeScannerView: View {
             case .details(let item):
                 FoodDetailsView(viewModel: viewModel, item: item, initialMeal: meal, onFinish: onFinish)
             case .problem(let problem):
-                BarcodeProblemView(problem: problem, viewModel: viewModel, meal: meal, onFinish: onFinish,
-                                   photoItem: $photoItem) { code in
+                BarcodeProblemView(problem: problem, viewModel: viewModel, meal: meal, onFinish: onFinish) { code in
                     // "Try scanning again" and "Try again" come back to the camera
                     route = nil
                     if let code { lookUp(code) }
                 }
             case .cameraAccess:
-                CameraAccessView(viewModel: viewModel, meal: meal, onFinish: onFinish, photoItem: $photoItem)
+                CameraAccessView(viewModel: viewModel, meal: meal, onFinish: onFinish)
             }
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: scanTick)
-        .onChange(of: photoItem) { _, item in
-            guard let item else { return }
-            photoItem = nil                 // so the same photo can be picked again
-            Task { await lookUp(photo: item) }
-        }
         .onChange(of: scenePhase) { _, phase in
             // back from Settings: check the camera again
             if phase == .active && camera == .denied {
@@ -184,11 +168,11 @@ struct BarcodeScannerView: View {
             case .unsupported:
                 viewfinderMessage(icon: "camera.metering.unknown",
                                   title: "The camera can’t scan on this device",
-                                  detail: "Upload a photo of the barcode instead.")
+                                  detail: "Search the food list or enter the food instead.")
             case .denied:
                 viewfinderMessage(icon: "camera.fill",
                                   title: "Camera access is off",
-                                  detail: "Turn it on in Settings, or upload a photo of the barcode.")
+                                  detail: "Turn it on in Settings to scan barcodes.")
             }
 
             // the four orange corners
@@ -261,18 +245,6 @@ struct BarcodeScannerView: View {
             isLookingUp = false
             show(outcome)
         }
-    }
-
-    // A photo from the gallery
-    private func lookUp(photo item: PhotosPickerItem) async {
-        guard !isLookingUp else { return }
-        isLookingUp = true
-        defer { isLookingUp = false }
-        guard let data = try? await item.loadTransferable(type: Data.self) else {
-            show(.problem(.noBarcodeInPhoto))
-            return
-        }
-        show(await BarcodeLookup.resolve(imageData: data))
     }
 
     private func show(_ outcome: BarcodeLookup.Outcome) {

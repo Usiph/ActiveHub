@@ -2,14 +2,11 @@
 //  OpenFoodFactsService.swift
 //  ActiveHub
 //
-//  Feature 4: barcode lookup. Turns a barcode into a food with the Open Food Facts API
-//  (https://world.openfoodfacts.org) and reads a barcode from a photo from the gallery.
-//  No account or API key is needed. Open Food Facts asks apps to send a User-Agent (set below).
+//  Feature 4: barcode lookup. Turns a barcode from the camera scanner into a food with the
+//  Open Food Facts API (https://world.openfoodfacts.org). No account or API key is needed. Open Food Facts asks apps to send a User-Agent (set below).
 //
 
 import Foundation
-import UIKit
-import Vision
 
 // MARK: - What can go wrong
 
@@ -18,7 +15,6 @@ enum BarcodeProblem: Hashable {
     case notFound(String)       // the barcode is not in the database
     case noNutrition(String)    // the product is there but has no calories
     case network(String)        // the database did not answer. Keeps the code to try again
-    case noBarcodeInPhoto       // no barcode could be read in the gallery photo
 }
 
 // MARK: - Look up
@@ -31,7 +27,7 @@ enum BarcodeLookup {
 
     // A barcode from the camera
     static func resolve(code: String) async -> Outcome {
-        guard let code = OpenFoodFactsService.cleanCode(code) else { return .problem(.noBarcodeInPhoto) }
+        guard let code = OpenFoodFactsService.cleanCode(code) else { return .problem(.notFound(code)) }
         do {
             return .found(try await OpenFoodFactsService.product(code: code))
         } catch OpenFoodFactsService.LookupError.notFound {
@@ -43,13 +39,6 @@ enum BarcodeLookup {
         }
     }
 
-    // A photo from the gallery
-    static func resolve(imageData: Data) async -> Outcome {
-        // reading the photo is slow work, so it runs away from the screen
-        let code = await Task.detached { BarcodeImageReader.firstBarcode(in: imageData) }.value
-        guard let code else { return .problem(.noBarcodeInPhoto) }
-        return await resolve(code: code)
-    }
 }
 
 // MARK: - Open Food Facts
@@ -193,44 +182,5 @@ enum OpenFoodFactsService {
         if let number = value as? NSNumber { return number.doubleValue }
         if let string = value as? String { return Double(string.replacingOccurrences(of: ",", with: ".")) }
         return nil
-    }
-}
-
-// MARK: - Barcode in a photo
-
-enum BarcodeImageReader {
-    // The first food barcode found in the photo, or nil
-    nonisolated static func firstBarcode(in data: Data) -> String? {
-        guard let image = UIImage(data: data), let cgImage = image.cgImage else { return nil }
-
-        let request = VNDetectBarcodesRequest()
-        let handler = VNImageRequestHandler(cgImage: cgImage, orientation: orientation(of: image), options: [:])
-        do {
-            try handler.perform([request])
-        } catch {
-            return nil
-        }
-
-        for result in request.results ?? [] {
-            if let payload = result.payloadStringValue, let code = OpenFoodFactsService.cleanCode(payload) {
-                return code
-            }
-        }
-        return nil
-    }
-
-    // a photo can be saved sideways, so Vision needs to know which way is up
-    nonisolated private static func orientation(of image: UIImage) -> CGImagePropertyOrientation {
-        switch image.imageOrientation {
-        case .up: return .up
-        case .upMirrored: return .upMirrored
-        case .down: return .down
-        case .downMirrored: return .downMirrored
-        case .left: return .left
-        case .leftMirrored: return .leftMirrored
-        case .right: return .right
-        case .rightMirrored: return .rightMirrored
-        @unknown default: return .up
-        }
     }
 }
