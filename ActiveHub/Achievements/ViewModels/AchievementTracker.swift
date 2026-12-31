@@ -53,13 +53,17 @@ final class AchievementTracker {
         stop()
         userID = uid
 
-        let user = Firestore.firestore().collection(Collections.users).document(uid)
-        // Feature 3, Feature 6, Feature 4 and Feature 7 logs. Any change runs the calculation again.
+        let db = Firestore.firestore()
+        let user = db.collection(Collections.users).document(uid)
+        // Feature 3, Feature 6, Feature 4 (foodEntries), Feature 8 (friends and groups) logs.
+        // Any change runs the calculation again.
         let sources: [Query] = [
             user.collection("workoutSessions"),
             user.collection("wellnessDays"),
             user.collection("weights"),
-            user.collection("foodDiary")
+            db.collection(Collections.foodEntries).whereField("userID", isEqualTo: uid),
+            db.collection(Collections.friendships).whereField("userIds", arrayContains: uid),
+            db.collection(Collections.groups).whereField("memberIds", arrayContains: uid)
         ]
         for source in sources {
             listeners.append(source.addSnapshotListener { [weak self] _, _ in
@@ -67,6 +71,7 @@ final class AchievementTracker {
             })
         }
         let singles: [DocumentReference] = [
+            user,
             user.collection("wellness").document("goals"),
             user.collection("challengeStats").document("summary")
         ]

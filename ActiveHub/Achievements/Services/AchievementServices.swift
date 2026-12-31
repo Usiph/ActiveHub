@@ -23,14 +23,12 @@ enum AchievementService {
 
     private static var db: Firestore { Firestore.firestore() }
 
-    // Where the other features save their logs. Feature 4 and Feature 7 are not merged yet,
-    // so check these two names with Yousuf and Hussain.
-    private static let workoutSessions = "workoutSessions"   // Feature 3: users/uid/workoutSessions, field startedAt
-    private static let wellnessDays = "wellnessDays"         // Feature 6: users/uid/wellnessDays/yyyy-MM-dd, field waterLitres
-    private static let weights = "weights"                   // Feature 6: users/uid/weights/yyyy-MM-dd, field date
+    // Where the other features save their logs. These names come from the merged project.
+    private static let workoutSessions = "workoutSessions"   // Feature 3: users/uid/workoutSessions (startedAt, durationSeconds, type)
+    private static let wellnessDays = "wellnessDays"         // Feature 6: users/uid/wellnessDays/yyyy-MM-dd (waterLitres, sleepHours, steps)
+    private static let weights = "weights"                   // Feature 6: users/uid/weights/yyyy-MM-dd (weightKg, date)
     private static let wellnessFolder = "wellness"           // Feature 6: users/uid/wellness/goals
     private static let wellnessGoalsDocument = "goals"
-    private static let meals = "foodDiary"                   // Feature 4: users/uid/foodDiary, one document per logged meal, field date
     private static let challengeStats = "challengeStats"     // Feature 7: users/uid/challengeStats/summary, fields joined and wins
     private static let challengeStatsDocument = "summary"
     private static let notifications = "notifications"       // Feature 2 reads users/uid/notifications
@@ -98,7 +96,7 @@ enum AchievementService {
 
     // Reading the logs of the other features
 
-    // Feature 3, Feature 6, and the optional Feature 4 and Feature 7.
+    // Feature 3 and Feature 6 are required. Feature 4, 7 and 8 are optional.
     // If a required read fails, this throws, so a bad connection never lowers the points.
     static func loadActivity(userID: String) async throws -> ActivityData {
         let user = userReference(userID)
@@ -106,22 +104,35 @@ enum AchievementService {
 
         // Feature 3: finished workouts
         let sessions = try await user.collection(workoutSessions).getDocuments()
-        activity.workoutDates = sessions.documents.compactMap { date(from: $0.data()["startedAt"]) }
+        for document in sessions.documents {
+            let data = document.data()
+            guard let start = date(from: data["startedAt"]) else { continue }
+            let seconds = (data["durationSeconds"] as? NSNumber)?.intValue ?? 0
+            let minutes = max(1, Int((Double(seconds) / 60).rounded()))   // the same rounding Feature 3 uses
+            activity.workouts.append(WorkoutLog(date: start,
+                                                minutes: minutes,
+                                                type: data["type"] as? String ?? "Other"))
+        }
 
-        // Feature 6: water, weigh-ins and goals
+        // Feature 6: water, sleep, steps, weigh-ins and goals
         let days = try await user.collection(wellnessDays).getDocuments()
         for document in days.documents {
             let data = document.data()
-            let litres = (data["waterLitres"] as? NSNumber)?.doubleValue ?? 0
             if let day = date(from: data["date"]) ?? date(fromDayID: document.documentID) {
-                activity.waterDays.append(WaterDay(day: day, litres: litres))
+                activity.wellnessDays.append(WellnessDay(
+                    day: day,
+                    litres: (data["waterLitres"] as? NSNumber)?.doubleValue ?? 0,
+                    sleepHours: (data["sleepHours"] as? NSNumber)?.doubleValue ?? 0,
+                    steps: (data["steps"] as? NSNumber)?.intValue ?? 0))
             }
         }
 
         let weighIns = try await user.collection(weights).getDocuments()
         for document in weighIns.documents {
-            if let day = date(from: document.data()["date"]) ?? date(fromDayID: document.documentID) {
-                activity.weighInDates.append(day)
+            let data = document.data()
+            if let day = date(from: data["date"]) ?? date(fromDayID: document.documentID) {
+                let kg = (data["weightKg"] as? NSNumber)?.doubleValue ?? 0
+                if kg > 0 { activity.weights.append(WeightLog(date: day, kg: kg)) }
             }
         }
 
@@ -129,15 +140,27 @@ enum AchievementService {
         if let data = goals.data() {
             activity.hasWellnessGoals = true
             activity.waterGoalLitres = (data["waterLitres"] as? NSNumber)?.doubleValue
+            activity.sleepGoalHours = (data["sleepHours"] as? NSNumber)?.doubleValue
+            activity.stepGoal = (data["steps"] as? NSNumber)?.intValue
+            activity.goalWeightKg = (data["goalWeightKg"] as? NSNumber)?.doubleValue
         }
 
-        // Feature 4: logged meals (a missing collection simply has no meals)
-        let mealDocuments = try await optionalDocuments(user.collection(meals))
-        for document in mealDocuments {
+        // Feature 1: the calorie target that On target is measured against
+        let profile = try await optionalDocument(user)
+        activity.calorieTarget = (profile?["calorieTarget"] as? NSNumber)?.intValue
+
+        // Feature 4: the food diary is one collection for everybody, foodEntries, with a userID
+        // and a dayKey like "2026-12-18" on each food
+        let foodDocuments = try await optionalDocuments(
+            db.collection(Collections.foodEntries).whereField("userID", isEqualTo: userID))
+        for document in foodDocuments {
             let data = document.data()
-            if let day = date(from: data["date"]) ?? date(from: data["loggedAt"]) ?? date(from: data["createdAt"]) {
-                activity.mealDates.append(day)
-            }
+            guard let day = date(fromDayID: data["dayKey"] as? String ?? "") ?? date(from: data["loggedAt"]) else { continue }
+            let calories = (data["calories"] as? NSNumber)?.doubleValue ?? 0
+            let servings = (data["servings"] as? NSNumber)?.doubleValue ?? 1
+            activity.meals.append(MealLog(day: day,
+                                          meal: (data["meal"] as? String ?? "").lowercased(),
+                                          calories: calories * servings))
         }
 
         // Feature 7: challenges joined and won
@@ -145,13 +168,24 @@ enum AchievementService {
         activity.challengesJoined = (stats?["joined"] as? NSNumber)?.intValue ?? 0
         activity.challengeWins = (stats?["wins"] as? NSNumber)?.intValue ?? 0
 
+        // Feature 8: friends and groups
+        let friendships = try await optionalDocuments(
+            db.collection(Collections.friendships).whereField("userIds", arrayContains: userID))
+        let accepted = friendships.map { $0.data() }.filter { ($0["status"] as? String) == "accepted" }
+        if !accepted.isEmpty {
+            activity.firstFriendDate = accepted.compactMap { date(from: $0["createdAt"]) }.min() ?? Date()
+        }
+        let groups = try await optionalDocuments(
+            db.collection(Collections.groups).whereField("memberIds", arrayContains: userID))
+        activity.groupCount = groups.count
+
         return activity
     }
 
     // A collection the app owner of another feature may not allow us to read yet
-    private static func optionalDocuments(_ collection: CollectionReference) async throws -> [QueryDocumentSnapshot] {
+    private static func optionalDocuments(_ query: Query) async throws -> [QueryDocumentSnapshot] {
         do {
-            return try await collection.getDocuments().documents
+            return try await query.getDocuments().documents
         } catch {
             if isPermissionDenied(error) { return [] }
             throw error

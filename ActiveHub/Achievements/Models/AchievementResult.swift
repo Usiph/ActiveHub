@@ -22,22 +22,54 @@ struct BadgeProgress: Equatable {
     }
 }
 
-// Water drunk on one day
-struct WaterDay {
+// One finished workout (Feature 3)
+struct WorkoutLog {
+    var date: Date
+    var minutes: Int
+    var type: String       // Strength, Cardio, Yoga or Other
+}
+
+// One food in the diary (Feature 4)
+struct MealLog {
+    var day: Date
+    var meal: String       // breakfast, lunch, dinner or snack
+    var calories: Double   // for the whole portion
+}
+
+// One day of the wellness check-in (Feature 6)
+struct WellnessDay {
     var day: Date
     var litres: Double
+    var sleepHours: Double = 0
+    var steps: Int = 0
+}
+
+// One weigh-in (Feature 6)
+struct WeightLog {
+    var date: Date
+    var kg: Double
 }
 
 // Everything the other features saved that counts for points, streaks and badges
 struct ActivityData {
-    var workoutDates: [Date] = []      // one date per finished workout (Feature 3)
-    var mealDates: [Date] = []         // one date per logged meal (Feature 4)
-    var waterDays: [WaterDay] = []     // one entry per day with water (Feature 6)
-    var weighInDates: [Date] = []      // one date per weigh-in (Feature 6)
-    var waterGoalLitres: Double?       // the daily water goal (Feature 6)
-    var hasWellnessGoals = false       // goals were saved at least once (Feature 6)
-    var challengesJoined = 0           // Feature 7
-    var challengeWins = 0              // Feature 7
+    var workouts: [WorkoutLog] = []        // Feature 3
+    var meals: [MealLog] = []              // Feature 4
+    var wellnessDays: [WellnessDay] = []   // Feature 6
+    var weights: [WeightLog] = []          // Feature 6
+    var waterGoalLitres: Double?           // the daily goals (Feature 6)
+    var sleepGoalHours: Double?
+    var stepGoal: Int?
+    var goalWeightKg: Double?
+    var hasWellnessGoals = false           // goals were saved at least once (Feature 6)
+    var calorieTarget: Int?                // from the member's profile (Feature 1)
+    var challengesJoined = 0               // Feature 7
+    var challengeWins = 0
+    var firstFriendDate: Date?             // Feature 8: the first accepted friendship
+    var groupCount = 0                     // Feature 8: groups the member is in
+
+    var workoutDates: [Date] { workouts.map { $0.date } }
+    var mealDates: [Date] { meals.map { $0.day } }
+    var weighInDates: [Date] { weights.map { $0.date } }
 }
 
 // The answer: points, streaks and badges worked out from ActivityData
@@ -121,7 +153,18 @@ extension AchievementResult {
                 "weighInHabit": BadgeProgress(current: 1, target: 4, unit: "weeks"),
                 "goalSetter": BadgeProgress(current: 1, target: 1, unit: "wellness goals set"),
                 "teamPlayer": BadgeProgress(current: 0, target: 1, unit: "challenge joined"),
-                "challengeWinner": BadgeProgress(current: 0, target: 1, unit: "challenge won")
+                "challengeWinner": BadgeProgress(current: 0, target: 1, unit: "challenge won"),
+                "habitBuilder": BadgeProgress(current: 6, target: 10, unit: "workouts"),
+                "activeWeek": BadgeProgress(current: 90, target: 150, unit: "minutes this week"),
+                "allRounder": BadgeProgress(current: 2, target: 3, unit: "workout types"),
+                "fullDay": BadgeProgress(current: 2, target: 3, unit: "meals today"),
+                "onTarget": BadgeProgress(current: 1, target: 3, unit: "days on target"),
+                "wellRested": BadgeProgress(current: 2, target: 5, unit: "nights in a row"),
+                "stepStreak": BadgeProgress(current: 3, target: 5, unit: "days in a row"),
+                "goalReached": BadgeProgress(current: 3, target: 8, unit: "kg"),
+                "challengeRegular": BadgeProgress(current: 0, target: 3, unit: "challenges joined"),
+                "betterTogether": BadgeProgress(current: 0, target: 1, unit: "friend added"),
+                "groupMember": BadgeProgress(current: 0, target: 1, unit: "group joined")
             ]
         )
     }
