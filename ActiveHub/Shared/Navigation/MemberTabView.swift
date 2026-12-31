@@ -13,11 +13,7 @@ struct MemberTabView: View {
         TabView {
             Tab("Home", systemImage: "house") {
                 NavigationStack {
-                    PlaceholderScreen(
-                        title: "Dashboard",
-                        owner: "Feature 2",
-                        systemImage: "square.grid.2x2"
-                    )
+                    DashboardView()
                 }
             }
 
