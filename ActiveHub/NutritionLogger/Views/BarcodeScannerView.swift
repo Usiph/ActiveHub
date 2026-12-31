@@ -40,6 +40,7 @@ struct BarcodeScannerView: View {
     @State private var torchOn = false
     @State private var scanTick = 0
     @State private var photoItem: PhotosPickerItem?
+    @State private var lookupText = "Looking up product..."
 
     // the camera looks for barcodes only while nothing else is happening
     private var isScanning: Bool {
@@ -207,7 +208,7 @@ struct BarcodeScannerView: View {
                 VStack(spacing: 10) {
                     ProgressView()
                         .tint(.white)
-                    Text("Looking up product...")
+                    Text(lookupText)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.white)
                 }
@@ -255,6 +256,7 @@ struct BarcodeScannerView: View {
     private func lookUp(_ code: String) {
         guard !isLookingUp, route == nil else { return }
         scanTick += 1
+        lookupText = "Looking up product..."
         isLookingUp = true
         Task {
             let outcome = await BarcodeLookup.resolve(code: code)
@@ -266,13 +268,16 @@ struct BarcodeScannerView: View {
     // A photo from the gallery
     private func lookUp(photo item: PhotosPickerItem) async {
         guard !isLookingUp else { return }
+        lookupText = "Reading photo..."
         isLookingUp = true
         defer { isLookingUp = false }
         guard let data = try? await item.loadTransferable(type: Data.self) else {
             show(.problem(.noBarcodeInPhoto))
             return
         }
-        show(await BarcodeLookup.resolve(imageData: data))
+        // the photo is read, then the product is looked up
+        let outcome = await BarcodeLookup.resolve(imageData: data)
+        show(outcome)
     }
 
     private func show(_ outcome: BarcodeLookup.Outcome) {
