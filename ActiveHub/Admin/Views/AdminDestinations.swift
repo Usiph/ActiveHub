@@ -22,6 +22,10 @@ private struct AdminDestinationView: View {
             CoachApprovalsView()
         case .library:
             AdminLibraryView()
+        case .appeals:
+            AppealsListView()
+        case .appeal(let id):
+            AppealReviewView(appealID: id)
         case .report(let id):
             ReportDetailView(reportID: id)
         case .userDetail(let id):

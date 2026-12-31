@@ -38,7 +38,13 @@ struct AdminUser: Identifiable, Hashable {
         return "New user"
     }
 
-    var isSuspended: Bool { accountStatus == .suspended }
+    /// A suspension whose end time has passed counts as over, even before the
+    /// member opens the app and the account is saved as active again.
+    var isSuspended: Bool {
+        guard accountStatus == .suspended else { return false }
+        if let suspendedUntil, suspendedUntil <= Date() { return false }
+        return true
+    }
 
     /// The tag on the user row.
     var statusTitle: String {
@@ -58,7 +64,7 @@ struct AdminUser: Identifiable, Hashable {
     /// "Until 21 Nov 2026" or "Permanent"
     var suspensionText: String {
         guard let suspendedUntil else { return "Permanent" }
-        return "Until \(AdminFormat.day(suspendedUntil))"
+        return "Until \(AdminFormat.dayAndTime(suspendedUntil))"
     }
 }
 
@@ -84,7 +90,7 @@ enum AdminUserFilter: String, CaseIterable, Identifiable {
 /// One line in a user's moderation history.
 struct ModerationEntry: Identifiable, Hashable {
     enum Kind: String {
-        case warning, suspension, restore, contentRemoved
+        case warning, suspension, restore, contentRemoved, appealApproved, appealDenied
 
         var title: String {
             switch self {
@@ -92,6 +98,8 @@ struct ModerationEntry: Identifiable, Hashable {
             case .suspension: return "Suspended"
             case .restore: return "Account restored"
             case .contentRemoved: return "Content removed"
+            case .appealApproved: return "Appeal approved"
+            case .appealDenied: return "Appeal denied"
             }
         }
     }
@@ -117,6 +125,14 @@ enum AdminFormat {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_GB")
         formatter.dateFormat = "d MMM yyyy"
+        return formatter.string(from: date)
+    }
+
+    /// "21 Nov 2026 at 14:30"
+    static func dayAndTime(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.dateFormat = "d MMM yyyy 'at' HH:mm"
         return formatter.string(from: date)
     }
 

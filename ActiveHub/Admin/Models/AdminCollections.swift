@@ -12,6 +12,8 @@ enum AdminCollections {
     static let dailyActivity = "dailyActivity"
     // users/{uid}/moderationHistory/{entryId}: every warning, suspension and restore for that account
     static let moderationHistory = "moderationHistory"
+    // appeals/{userID}: a suspended member asking for the suspension to be lifted
+    static let appeals = "appeals"
 
     // Fields the admin adds to users/{uid}. Feature 1 already reads "status".
     static let warningCount = "warningCount"
@@ -21,4 +23,5 @@ enum AdminCollections {
     static let suspendedUntil = "suspendedUntil"   // missing = permanent
     static let pendingWarning = "pendingWarning"   // { message, createdAt }, cleared when the member reads it
     static let contentRemovedNotice = "contentRemovedNotice" // { contentType, contentText, reason, createdAt }, cleared when read
+    static let appealApprovedNotice = "appealApprovedNotice" // { note, createdAt }, cleared when read
 }

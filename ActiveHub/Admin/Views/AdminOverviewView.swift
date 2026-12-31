@@ -40,11 +40,16 @@ struct AdminOverviewView: View {
         return count == 1 ? "1 certificate to verify" : "\(count) certificates to verify"
     }
 
-    private var attentionCount: Int {
-        admin.openReportCount + admin.coachRequests.count
+    private var appealSubtitle: String {
+        let count = admin.pendingAppeals.count
+        return count == 1 ? "1 member waiting for a decision" : "\(count) members waiting for a decision"
     }
 
-    /// Only the work that is waiting for the admin: open reports and coach requests.
+    private var attentionCount: Int {
+        admin.openReportCount + admin.coachRequests.count + admin.pendingAppeals.count
+    }
+
+    /// Only the work that is waiting for the admin: open reports, coach requests and appeals.
     private var attentionSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -65,7 +70,7 @@ struct AdminOverviewView: View {
             }
 
             if attentionCount == 0 {
-                Text("All clear. No reports or coach requests are waiting.")
+                Text("All clear. No reports, coach requests or appeals are waiting.")
                     .font(.subheadline)
                     .foregroundStyle(Theme.successText)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -77,6 +82,14 @@ struct AdminOverviewView: View {
                         UrgentRow(icon: "flag.fill", count: admin.openReportCount,
                                   title: "Open reports",
                                   subtitle: "\(admin.openReportCount) waiting for review")
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                if !admin.pendingAppeals.isEmpty {
+                    NavigationLink(value: AdminRoute.appeals) {
+                        UrgentRow(icon: "hand.raised.fill", count: admin.pendingAppeals.count,
+                                  title: "Suspension appeals", subtitle: appealSubtitle)
                     }
                     .buttonStyle(.plain)
                 }

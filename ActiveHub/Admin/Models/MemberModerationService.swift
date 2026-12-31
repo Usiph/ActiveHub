@@ -67,8 +67,10 @@ enum MemberModerationService {
 
     // MARK: Suspensions
 
-    /// Called by Feature 1 at login. When a suspension has reached its end date the account
-    /// is made active again. Returns true when the suspension was lifted.
+    /// Called by Feature 1 at login and by the Account suspended screen the moment the time is up.
+    /// When a suspension has reached its end date the account is made active again.
+    /// Returns true when the suspension has ended, even if saving that to Firebase failed,
+    /// so the member is never kept out after their time is over. The next login saves it again.
     static func liftSuspensionIfExpired(userID: String) async -> Bool {
         let reference = db.collection(Collections.users).document(userID)
         guard let data = try? await reference.getDocument().data(),
@@ -81,11 +83,11 @@ enum MemberModerationService {
                 AdminCollections.suspensionReason: FieldValue.delete(),
                 AdminCollections.suspendedUntil: FieldValue.delete()
             ], merge: true)
-            try? await AdminService.addHistory(userID: userID, kind: .restore, detail: "Suspension ended on \(AdminFormat.day(until))")
-            return true
+            try? await AdminService.addHistory(userID: userID, kind: .restore, detail: "Suspension ended on \(AdminFormat.dayAndTime(until))")
         } catch {
-            return false
+            // The time is over either way; let the member in.
         }
+        return true
     }
 
     /// The reason and end date shown on the member's Account suspended screen.
@@ -95,6 +97,37 @@ enum MemberModerationService {
         }
         return (data[AdminCollections.suspensionReason] as? String,
                 (data[AdminCollections.suspendedUntil] as? Timestamp)?.dateValue())
+    }
+
+    // MARK: Appeals
+
+    /// The member's appeal for the suspension they have now, or nil when they have not appealed it yet.
+    /// An appeal left over from an older suspension does not count.
+    static func appealForCurrentSuspension(userID: String) async -> SuspensionAppeal? {
+        guard let user = try? await db.collection(Collections.users).document(userID).getDocument().data(),
+              let snapshot = try? await db.collection(AdminCollections.appeals).document(userID).getDocument(),
+              let data = snapshot.data(),
+              let appeal = SuspensionAppeal(id: userID, document: data) else { return nil }
+        let suspendedAt = (user[AdminCollections.suspendedAt] as? Timestamp)?.dateValue()
+        return appeal.isAbout(suspensionStartedAt: suspendedAt) ? appeal : nil
+    }
+
+    /// Sends the member's appeal to the admin. It shows in the admin's "Needs your attention".
+    static func submitAppeal(userID: String, name: String, email: String, message: String) async throws -> SuspensionAppeal? {
+        let user = try await db.collection(Collections.users).document(userID).getDocument().data() ?? [:]
+        var fields: [String: Any] = [
+            "userName": name,
+            "email": email,
+            "message": message,
+            "suspensionReason": user[AdminCollections.suspensionReason] as? String ?? "Community guideline violations",
+            "createdAt": Timestamp(date: Date()),
+            "status": AppealStatus.pending.rawValue
+        ]
+        if let suspendedAt = user[AdminCollections.suspendedAt] { fields["suspendedAt"] = suspendedAt }
+        if let until = user[AdminCollections.suspendedUntil] { fields["suspendedUntil"] = until }
+        // setData without merge replaces an appeal left over from an older suspension
+        try await db.collection(AdminCollections.appeals).document(userID).setData(fields)
+        return SuspensionAppeal(id: userID, document: fields)
     }
 
     // MARK: Warnings and removed content
@@ -125,6 +158,15 @@ enum MemberModerationService {
                 message: "\(message)\n\nSent \(AdminFormat.day(date)). Repeated problems can lead to a suspension.",
                 createdAt: date))
         }
+        if let approved = data[AdminCollections.appealApprovedNotice] as? [String: Any] {
+            let note = (approved["note"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let date = (approved["createdAt"] as? Timestamp)?.dateValue() ?? Date()
+            notices.append(ModerationNotice(
+                title: "Your appeal was approved",
+                message: "Your suspension was lifted on \(AdminFormat.day(date)). Welcome back to ActiveHub."
+                    + (note.isEmpty ? "" : "\n\nNote from the team: \(note)"),
+                createdAt: date))
+        }
         return notices
     }
 
@@ -132,7 +174,8 @@ enum MemberModerationService {
     static func clearNotices(userID: String) async {
         try? await db.collection(Collections.users).document(userID).updateData([
             AdminCollections.pendingWarning: FieldValue.delete(),
-            AdminCollections.contentRemovedNotice: FieldValue.delete()
+            AdminCollections.contentRemovedNotice: FieldValue.delete(),
+            AdminCollections.appealApprovedNotice: FieldValue.delete()
         ])
     }
 

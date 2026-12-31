@@ -34,7 +34,7 @@ struct SuspendUserView: View {
 
     /// "Until 4 Jan 2027" or "Permanent"
     private var endText: String {
-        duration.endDate(from: Date()).map { "Until \(AdminFormat.day($0))" } ?? "Permanent"
+        duration.endDate(from: Date()).map { "Until \(AdminFormat.dayAndTime($0))" } ?? "Permanent"
     }
 
     private func form(for user: AdminUser) -> some View {

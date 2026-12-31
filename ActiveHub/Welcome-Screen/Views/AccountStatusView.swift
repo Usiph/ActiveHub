@@ -137,7 +137,7 @@ struct AccountSuspendedView: View {
                 .foregroundStyle(Theme.textPrimary)
                 .multilineTextAlignment(.center)
 
-            Text("You cannot use ActiveHub right now. If you think this is a mistake, contact support.")
+            Text("You cannot use ActiveHub right now. If you think this is a mistake, you can appeal below.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.textSecondary)
                 .multilineTextAlignment(.center)

@@ -33,6 +33,7 @@ final class AdminViewModel {
     var coachRequests: [CoachRequest] = []
     var reports: [PostReport] = []
     var libraryItems: [LibraryItem] = []
+    var appeals: [SuspensionAppeal] = []
     var activeCounts: [Date: Int] = [:]
     var isLoading = false
     var errorMessage: String?
@@ -55,6 +56,7 @@ final class AdminViewModel {
             coachRequests = try await AdminService.loadCoachRequests()
             reports = try await AdminService.loadReports()
             libraryItems = try await AdminService.loadLibrary()
+            appeals = (try? await AdminService.loadAppeals()) ?? []
             try await uploadStartingDataIfNeeded()
             activeCounts = (try? await AdminService.loadActiveCounts(for: lastSevenDays)) ?? [:]
             errorMessage = nil
@@ -265,6 +267,50 @@ final class AdminViewModel {
             return true
         } catch {
             errorMessage = "Couldn't update the report. Try again."
+            return false
+        }
+    }
+
+    // MARK: Appeals
+
+    /// Appeals waiting for a decision, oldest first. An appeal from someone the admin
+    /// has already restored another way is left out.
+    var pendingAppeals: [SuspensionAppeal] {
+        appeals
+            .filter { $0.status == .pending && (user(withID: $0.userID)?.isSuspended ?? true) }
+            .sorted { $0.createdAt < $1.createdAt }
+    }
+
+    /// Approved and denied appeals, newest decision first.
+    var decidedAppeals: [SuspensionAppeal] {
+        appeals
+            .filter { $0.status != .pending }
+            .sorted { ($0.decidedAt ?? $0.createdAt) > ($1.decidedAt ?? $1.createdAt) }
+    }
+
+    func appeal(withID id: String) -> SuspensionAppeal? {
+        appeals.first { $0.id == id }
+    }
+
+    func decide(_ appeal: SuspensionAppeal, approve: Bool, note: String) async -> Bool {
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            try await AdminService.decideAppeal(appeal, approve: approve, note: note)
+            if let index = appeals.firstIndex(where: { $0.id == appeal.id }) {
+                appeals[index].status = approve ? .approved : .denied
+                appeals[index].decisionNote = note.isEmpty ? nil : note
+                appeals[index].decidedAt = Date()
+            }
+            if approve {
+                updateUser(appeal.userID) {
+                    $0.accountStatus = .active
+                    $0.suspensionReason = nil
+                    $0.suspendedUntil = nil
+                }
+            }
+            return true
+        } catch {
+            errorMessage = "Couldn't save the decision for \(appeal.displayName). Try again."
             return false
         }
     }

@@ -123,6 +123,38 @@ enum AdminService {
         return !parts.isEmpty && parts.count % 2 == 0
     }
 
+    // MARK: Appeals
+
+    static func loadAppeals() async throws -> [SuspensionAppeal] {
+        let snapshot = try await db.collection(AdminCollections.appeals).getDocuments()
+        return snapshot.documents.compactMap { SuspensionAppeal(id: $0.documentID, document: $0.data()) }
+    }
+
+    /// Approve: the account is made active again and the member is told when they next open the app.
+    /// Deny: the suspension stays and the member sees the decision on the Account suspended screen.
+    static func decideAppeal(_ appeal: SuspensionAppeal, approve: Bool, note: String) async throws {
+        let now = Timestamp(date: Date())
+        try await db.collection(AdminCollections.appeals).document(appeal.id).setData([
+            "status": (approve ? AppealStatus.approved : AppealStatus.denied).rawValue,
+            "decisionNote": note.isEmpty ? FieldValue.delete() as Any : note as Any,
+            "decidedAt": now
+        ], merge: true)
+
+        if approve {
+            try await userRef(appeal.userID).setData([
+                "status": AccountStatus.active.rawValue,
+                AdminCollections.suspensionReason: FieldValue.delete(),
+                AdminCollections.suspendedUntil: FieldValue.delete(),
+                AdminCollections.appealApprovedNotice: ["note": note, "createdAt": now]
+            ], merge: true)
+            try await addHistory(userID: appeal.userID, kind: .appealApproved,
+                                 detail: note.isEmpty ? "Suspension lifted after appeal" : "Suspension lifted after appeal: \(note)")
+        } else {
+            try await addHistory(userID: appeal.userID, kind: .appealDenied,
+                                 detail: note.isEmpty ? "Suspension kept" : "Suspension kept: \(note)")
+        }
+    }
+
     // MARK: Library
 
     private static var libraryCollection: CollectionReference {
