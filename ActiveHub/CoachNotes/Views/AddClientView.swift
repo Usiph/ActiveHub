@@ -1,32 +1,28 @@
-
+import Foundation
 import SwiftUI
 
 struct AddClientView: View {
-
     @Environment(\.dismiss) private var dismiss
 
+    @State private var viewModel = CoachNotesViewModel()
     @State private var userCode = ""
     @State private var message = ""
-    @State private var isSearching = false
-    @State private var memberFound = false
+    @State private var foundMember: CommunityMember?
+    @State private var hasSearched = false
+    @State private var showSent = false
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-
-                // MARK: - Header
-
+            VStack(alignment: .leading, spacing: 20) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Add a Client")
                         .font(.title.bold())
                         .foregroundStyle(Theme.textPrimary)
 
-                    Text("Search for a member using their User Code.")
+                    Text("Find a member using their ActiveHub User Code.")
                         .font(.subheadline)
                         .foregroundStyle(Theme.textSecondary)
                 }
-
-                // MARK: - Member Search
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Member User Code")
@@ -34,52 +30,57 @@ struct AddClientView: View {
                         .foregroundStyle(Theme.textPrimary)
 
                     HStack {
-                        TextField("Enter User Code", text: $userCode)
+                        TextField("Example: AH-48291", text: $userCode)
                             .textInputAutocapitalization(.characters)
                             .autocorrectionDisabled()
 
                         Button {
-                            // Firebase search will be added later.
-                            isSearching = true
+                            Task {
+                                foundMember = await viewModel.searchMember(by: userCode)
+                                hasSearched = true
+                            }
                         } label: {
-                            if isSearching {
+                            if viewModel.isSaving {
                                 ProgressView()
                             } else {
                                 Image(systemName: "magnifyingglass")
                             }
                         }
-                        .disabled(userCode.isEmpty)
+                        .disabled(userCode.trimmingCharacters(in: .whitespaces).isEmpty || viewModel.isSaving)
                     }
                     .padding()
                     .background(Theme.bgCard, in: RoundedRectangle(cornerRadius: 12))
-                    .overlay(
+                    .overlay {
                         RoundedRectangle(cornerRadius: 12)
                             .stroke(Theme.border, lineWidth: 1)
-                    )
-                }
-
-                // MARK: - Member Result
-
-                if memberFound {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Label("Member Found", systemImage: "checkmark.circle.fill")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Theme.successText)
-
-                        Text("Member Name")
-                            .font(.headline)
-                            .foregroundStyle(Theme.textPrimary)
-
-                        Text("Ready to send an invitation.")
-                            .font(.caption)
-                            .foregroundStyle(Theme.textSecondary)
                     }
-                    .padding()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.bgCard, in: RoundedRectangle(cornerRadius: 12))
                 }
 
-                // MARK: - Invitation Message
+                if hasSearched {
+                    if let member = foundMember {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label("Member Found", systemImage: "checkmark.circle.fill")
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Theme.successText)
+
+                            Text(member.name)
+                                .font(.headline)
+                                .foregroundStyle(Theme.textPrimary)
+
+                            Text("User Code: \(member.userCode ?? userCode.uppercased())")
+                                .font(.caption)
+                                .foregroundStyle(Theme.textSecondary)
+                        }
+                        .padding()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Theme.bgCard, in: RoundedRectangle(cornerRadius: 12))
+                    } else {
+                        Label("No member found with that User Code.", systemImage: "exclamationmark.circle")
+                            .font(.subheadline)
+                            .foregroundStyle(.orange)
+                            .padding()
+                    }
+                }
 
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Invitation Message (Optional)")
@@ -90,39 +91,43 @@ struct AddClientView: View {
                         .lineLimit(3...5)
                         .padding()
                         .background(Theme.bgCard, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay(
+                        .overlay {
                             RoundedRectangle(cornerRadius: 12)
                                 .stroke(Theme.border, lineWidth: 1)
-                        )
+                        }
                 }
-
-                // MARK: - Send Invitation
 
                 Button {
-                    // Firebase invitation will be added later.
+                    guard let member = foundMember else { return }
+
+                    Task {
+                        let sent = await viewModel.sendInvitation(to: member, message: message)
+                        if sent {
+                            showSent = true
+                        }
+                    }
                 } label: {
-                    Label("Send Invitation", systemImage: "paperplane.fill")
-                        .font(.headline)
-                        .foregroundStyle(Theme.textInverse)
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(Theme.brandPrimary, in: RoundedRectangle(cornerRadius: 12))
+                    HStack {
+                        if viewModel.isSaving {
+                            ProgressView().tint(Theme.textInverse)
+                        } else {
+                            Image(systemName: "paperplane.fill")
+                        }
+
+                        Text(viewModel.isSaving ? "Sending..." : "Send Invitation")
+                    }
+                    .font(.headline)
+                    .foregroundStyle(Theme.textInverse)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Theme.brandPrimary, in: RoundedRectangle(cornerRadius: 12))
                 }
-                .disabled(!memberFound)
+                .disabled(foundMember == nil || viewModel.isSaving)
 
-                // MARK: - Pending Invitations
-
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("Pending Invitations")
-                        .font(.headline)
-                        .foregroundStyle(Theme.textPrimary)
-
-                    Text("No pending invitations.")
-                        .font(.subheadline)
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding()
-                        .background(Theme.bgCard, in: RoundedRectangle(cornerRadius: 12))
+                if let error = viewModel.errorMessage {
+                    Text(error)
+                        .font(.footnote)
+                        .foregroundStyle(.red)
                 }
             }
             .padding(Theme.screenPadding)
@@ -131,6 +136,13 @@ struct AddClientView: View {
         .background(Theme.bgScreen)
         .navigationTitle("Add Client")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("Invitation Sent", isPresented: $showSent) {
+            Button("Done") {
+                dismiss()
+            }
+        } message: {
+            Text("Your invitation has been sent to \(foundMember?.name ?? "the member").")
+        }
     }
 }
 

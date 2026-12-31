@@ -1,20 +1,16 @@
-
-
 import Foundation
 import FirebaseCore
-import FirebaseAuth
 import FirebaseFirestore
 
 final class CoachNotesService {
     private let db = Firestore.firestore()
-    private let collection = "coachNotes"
+
+    private var notesCollection: CollectionReference {
+        db.collection("coachNotes")
+    }
 
     var isAvailable: Bool {
         FirebaseApp.app() != nil
-    }
-
-    private var notesCollection: CollectionReference {
-        db.collection(collection)
     }
 
     func addNote(_ note: CoachNote) async throws {
@@ -29,6 +25,7 @@ final class CoachNotesService {
         return snapshot.documents.compactMap {
             CoachNote(id: $0.documentID, document: $0.data())
         }
+        .sorted { $0.createdAt > $1.createdAt }
     }
 
     func updateNote(_ note: CoachNote) async throws {

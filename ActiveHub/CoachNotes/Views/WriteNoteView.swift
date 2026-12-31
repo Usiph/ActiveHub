@@ -5,7 +5,7 @@
 //  Created by BP-36-201-17 on 23/12/2026.
 //
 
-
+import Foundation
 import SwiftUI
 
 struct WriteNoteView: View {
@@ -84,10 +84,7 @@ struct WriteNoteView: View {
                         .frame(minHeight: 180)
                         .padding(8)
                         .scrollContentBackground(.hidden)
-                        .background(
-                            Theme.bgCard,
-                            in: RoundedRectangle(cornerRadius: 12)
-                        )
+                        .background(Theme.bgCard, in: RoundedRectangle(cornerRadius: 12))
                         .overlay {
                             RoundedRectangle(cornerRadius: 12)
                                 .stroke(Theme.border, lineWidth: 1)
@@ -121,9 +118,7 @@ struct WriteNoteView: View {
                             memberID: memberID,
                             memberName: memberName,
                             type: selectedType,
-                            message: message.trimmingCharacters(
-                                in: .whitespacesAndNewlines
-                            ),
+                            message: message,
                             isPublicTip: isPublicTip
                         )
 
@@ -134,8 +129,7 @@ struct WriteNoteView: View {
                 } label: {
                     HStack {
                         if viewModel.isSaving {
-                            ProgressView()
-                                .tint(Theme.textInverse)
+                            ProgressView().tint(Theme.textInverse)
                         } else {
                             Image(systemName: "paperplane.fill")
                         }
@@ -166,9 +160,6 @@ struct WriteNoteView: View {
 
 #Preview {
     NavigationStack {
-        WriteNoteView(
-            memberID: "demo-member",
-            memberName: "Ahmed"
-        )
+        WriteNoteView(memberID: "demo-member", memberName: "Ahmed")
     }
 }

@@ -5,8 +5,7 @@
 //  Created by BP-36-201-17 on 23/12/2026.
 //
 
-
-
+import Foundation
 import SwiftUI
 import FirebaseAuth
 
@@ -46,26 +45,17 @@ struct ClientDetailsView: View {
                     infoRow(title: "Member ID", value: memberID)
                 }
                 .padding()
-                .background(
-                    Theme.bgCard,
-                    in: RoundedRectangle(cornerRadius: 12)
-                )
+                .background(Theme.bgCard, in: RoundedRectangle(cornerRadius: 12))
 
                 NavigationLink {
-                    WriteNoteView(
-                        memberID: memberID,
-                        memberName: memberName
-                    )
+                    WriteNoteView(memberID: memberID, memberName: memberName)
                 } label: {
                     Label("Write a Note", systemImage: "square.and.pencil")
                         .font(.headline)
                         .foregroundStyle(Theme.textInverse)
                         .frame(maxWidth: .infinity)
                         .padding()
-                        .background(
-                            Theme.brandPrimary,
-                            in: RoundedRectangle(cornerRadius: 12)
-                        )
+                        .background(Theme.brandPrimary, in: RoundedRectangle(cornerRadius: 12))
                 }
 
                 HStack(spacing: 12) {
@@ -97,10 +87,7 @@ struct ClientDetailsView: View {
                             .foregroundStyle(Theme.textSecondary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 24)
-                            .background(
-                                Theme.bgCard,
-                                in: RoundedRectangle(cornerRadius: 12)
-                            )
+                            .background(Theme.bgCard, in: RoundedRectangle(cornerRadius: 12))
                     } else {
                         ForEach(clientNotes) { note in
                             VStack(alignment: .leading, spacing: 10) {
@@ -122,12 +109,9 @@ struct ClientDetailsView: View {
                                     .font(.subheadline)
                                     .foregroundStyle(Theme.textPrimary)
 
-                                Text(note.createdAt.formatted(
-                                    date: .abbreviated,
-                                    time: .shortened
-                                ))
-                                .font(.caption)
-                                .foregroundStyle(Theme.textSecondary)
+                                Text(note.createdAt.formatted(date: .abbreviated, time: .shortened))
+                                    .font(.caption)
+                                    .foregroundStyle(Theme.textSecondary)
 
                                 if let reply = note.replyMessage {
                                     Divider()
@@ -143,10 +127,7 @@ struct ClientDetailsView: View {
                             }
                             .padding()
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(
-                                Theme.bgCard,
-                                in: RoundedRectangle(cornerRadius: 12)
-                            )
+                            .background(Theme.bgCard, in: RoundedRectangle(cornerRadius: 12))
                         }
                     }
                 }
@@ -164,6 +145,13 @@ struct ClientDetailsView: View {
         .navigationTitle("Client Details")
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            if let coachID = Auth.auth().currentUser?.uid {
+                viewModel.isLoading = true
+                await viewModel.loadNotes(for: coachID)
+                viewModel.isLoading = false
+            }
+        }
+        .refreshable {
             if let coachID = Auth.auth().currentUser?.uid {
                 await viewModel.loadNotes(for: coachID)
             }
@@ -183,11 +171,7 @@ struct ClientDetailsView: View {
         .font(.subheadline)
     }
 
-    private func summaryCard(
-        title: String,
-        value: String,
-        icon: String
-    ) -> some View {
+    private func summaryCard(title: String, value: String, icon: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Image(systemName: icon)
                 .font(.title3)
@@ -203,18 +187,12 @@ struct ClientDetailsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()
-        .background(
-            Theme.bgCard,
-            in: RoundedRectangle(cornerRadius: 12)
-        )
+        .background(Theme.bgCard, in: RoundedRectangle(cornerRadius: 12))
     }
 }
 
 #Preview {
     NavigationStack {
-        ClientDetailsView(
-            memberID: "demo-member",
-            memberName: "Ahmed"
-        )
+        ClientDetailsView(memberID: "demo-member", memberName: "Ahmed")
     }
 }
