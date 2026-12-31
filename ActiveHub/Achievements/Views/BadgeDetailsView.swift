@@ -31,6 +31,10 @@ struct BadgeDetailsView: View {
             VStack(spacing: 16) {
                 header
 
+                if !badge.why.isEmpty {
+                    whyCard
+                }
+
                 if let date = earnedDate {
                     earnedBanner(date)
                 } else {
@@ -82,6 +86,21 @@ struct BadgeDetailsView: View {
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
+        .cardStyle()
+        .accessibilityElement(children: .combine)
+    }
+
+    // Why the badge is worth earning
+    private var whyCard: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Why it matters")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.textPrimary)
+            Text(badge.why)
+                .font(.footnote)
+                .foregroundStyle(Theme.textSecondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle()
         .accessibilityElement(children: .combine)
     }
@@ -178,5 +197,3 @@ struct BadgeDetailsView: View {
         }
     }
 }
-
-

@@ -46,10 +46,8 @@ struct AchievementsView: View {
                         .foregroundStyle(Theme.textSecondary)
                 }
 
-                LazyVGrid(columns: columns, spacing: 12) {
-                    ForEach(Badge.all) { badge in
-                        badgeTile(badge)
-                    }
+                ForEach(BadgeCategory.allCases) { category in
+                    categorySection(category)
                 }
             }
             .padding(Theme.screenPadding)
@@ -60,6 +58,35 @@ struct AchievementsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { model.start() }
         .refreshable { await model.refresh() }
+    }
+
+    // Badges
+
+    // A heading, with how many of its badges are earned, and the grid of that group
+    @ViewBuilder
+    private func categorySection(_ category: BadgeCategory) -> some View {
+        let badges = Badge.all.filter { $0.category == category }
+        if !badges.isEmpty {
+            let earned = badges.filter { model.result.isEarned($0) }.count
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(category.rawValue)
+                        .font(.headline)
+                        .foregroundStyle(Theme.textPrimary)
+                    Spacer()
+                    Text("\(earned) of \(badges.count)")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.textSecondary)
+                }
+                .accessibilityElement(children: .combine)
+
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(badges) { badge in
+                        badgeTile(badge)
+                    }
+                }
+            }
+        }
     }
 
     // Level
@@ -212,5 +239,3 @@ struct AchievementsView: View {
         .accessibilityLabel("\(badge.name). \(badge.requirement). \(earned ? "Earned" : "Locked")")
     }
 }
-
-
