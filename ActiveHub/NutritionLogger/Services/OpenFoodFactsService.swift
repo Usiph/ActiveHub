@@ -2,17 +2,11 @@
 //  OpenFoodFactsService.swift
 //  ActiveHub
 //
-//  Feature 4: barcode lookup. Turns a barcode into a food with the Open Food Facts API
-//  (https://world.openfoodfacts.org) and reads a barcode from a photo from the gallery.
-//  No account or API key is needed. Open Food Facts asks apps to send a User-Agent (set below).
+//  Feature 4: barcode lookup. Turns a barcode from the camera scanner into a food with the
+//  Open Food Facts API (https://world.openfoodfacts.org). No account or API key is needed. Open Food Facts asks apps to send a User-Agent (set below).
 //
 
 import Foundation
-import UIKit
-import Vision
-import ImageIO
-import CoreImage
-import CoreImage.CIFilterBuiltins
 
 // MARK: - What can go wrong
 
@@ -21,7 +15,6 @@ enum BarcodeProblem: Hashable {
     case notFound(String)       // the barcode is not in the database
     case noNutrition(String)    // the product is there but has no calories
     case network(String)        // the database did not answer. Keeps the code to try again
-    case noBarcodeInPhoto       // no barcode could be read in the gallery photo
 }
 
 // MARK: - Look up
@@ -34,7 +27,7 @@ enum BarcodeLookup {
 
     // A barcode from the camera
     static func resolve(code: String) async -> Outcome {
-        guard let code = OpenFoodFactsService.cleanCode(code) else { return .problem(.noBarcodeInPhoto) }
+        guard let code = OpenFoodFactsService.cleanCode(code) else { return .problem(.notFound(code)) }
         do {
             return .found(try await OpenFoodFactsService.product(code: code))
         } catch OpenFoodFactsService.LookupError.notFound {
@@ -46,13 +39,6 @@ enum BarcodeLookup {
         }
     }
 
-    // A photo from the gallery
-    static func resolve(imageData: Data) async -> Outcome {
-        // reading the photo is slow work, so it runs away from the screen
-        let code = await Task.detached { BarcodeImageReader.firstBarcode(in: imageData) }.value
-        guard let code else { return .problem(.noBarcodeInPhoto) }
-        return await resolve(code: code)
-    }
 }
 
 // MARK: - Open Food Facts
@@ -69,11 +55,10 @@ enum OpenFoodFactsService {
 
     private static let fields = "code,product_name,product_name_en,generic_name,brands,serving_size,serving_quantity,nutriments"
 
-    // A food barcode is only digits, and only some lengths are possible (EAN-8, UPC-A, EAN-13, ITF-14)
+    // Keeps only the digits, and only a length a food barcode can have (EAN-8, UPC-A, EAN-13, ITF-14)
     nonisolated static func cleanCode(_ text: String) -> String? {
-        let code = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !code.isEmpty, code.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
-        return [8, 12, 13, 14].contains(code.count) ? code : nil
+        let digits = text.filter { $0.isNumber }
+        return [8, 12, 13, 14].contains(digits.count) ? digits : nil
     }
 
     // MARK: Request
@@ -197,102 +182,5 @@ enum OpenFoodFactsService {
         if let number = value as? NSNumber { return number.doubleValue }
         if let string = value as? String { return Double(string.replacingOccurrences(of: ",", with: ".")) }
         return nil
-    }
-}
-
-// MARK: - Barcode in a photo
-
-// Reads a food barcode from a photo from the gallery.
-// The camera scanner is built for live video. A photo is harder: the barcode can be small, tilted, sideways,
-// faint, or in a very large picture. So the photo is tried in several ways, and the first one that works wins:
-//  1. the photo, turned the right way up and not larger than 2000 pixels
-//  2. the same photo in black and white with strong contrast
-//  3. close-ups of the middle and the four corners
-// Each of them is also tried turned a quarter, a half and three quarters round.
-enum BarcodeImageReader {
-    nonisolated static func firstBarcode(in data: Data) -> String? {
-        guard let photo = decode(data) else { return nil }
-
-        var candidates: [CGImage] = [photo]
-        if let boosted = highContrast(photo) { candidates.append(boosted) }
-        candidates += closeUps(of: photo)
-
-        let turns: [CGImagePropertyOrientation] = [.up, .right, .left, .down]
-        for image in candidates {
-            for turn in turns {
-                if let code = scan(image, turn: turn) { return code }
-            }
-        }
-        return nil
-    }
-
-    // MARK: One try
-
-    nonisolated private static func scan(_ image: CGImage, turn: CGImagePropertyOrientation) -> String? {
-        let request = VNDetectBarcodesRequest()
-        // only the codes on food, so a QR code or text code in the photo is never taken for a product
-        request.symbologies = [.ean13, .ean8, .upce, .itf14]
-        let handler = VNImageRequestHandler(cgImage: image, orientation: turn, options: [:])
-        do {
-            try handler.perform([request])
-        } catch {
-            return nil
-        }
-        for result in request.results ?? [] {
-            if let payload = result.payloadStringValue, let code = OpenFoodFactsService.cleanCode(payload) {
-                return code
-            }
-        }
-        return nil
-    }
-
-    // MARK: The photo in different shapes
-
-    // Opens the photo, turns it the right way up, and keeps it at 2000 pixels or less.
-    // A very small photo is made bigger, because the bars need enough pixels.
-    nonisolated private static func decode(_ data: Data) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceShouldCacheImmediately: true,
-            kCGImageSourceThumbnailMaxPixelSize: 2000
-        ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-
-        let longest = CGFloat(max(image.width, image.height))
-        guard longest < 1000 else { return image }
-
-        let filter = CIFilter.lanczosScaleTransform()
-        filter.inputImage = CIImage(cgImage: image)
-        filter.scale = Float(1600 / longest)
-        filter.aspectRatio = 1
-        guard let output = filter.outputImage,
-              let bigger = CIContext().createCGImage(output, from: output.extent) else { return image }
-        return bigger
-    }
-
-    // Black and white with strong contrast: helps a faint or washed-out barcode
-    nonisolated private static func highContrast(_ image: CGImage) -> CGImage? {
-        let filter = CIFilter.colorControls()
-        filter.inputImage = CIImage(cgImage: image)
-        filter.saturation = 0
-        filter.contrast = 1.8
-        guard let output = filter.outputImage else { return nil }
-        return CIContext().createCGImage(output, from: output.extent)
-    }
-
-    // The middle and the four corners. A barcode in a big photo is bigger in a close-up.
-    nonisolated private static func closeUps(of image: CGImage) -> [CGImage] {
-        let w = CGFloat(image.width)
-        let h = CGFloat(image.height)
-        let areas = [
-            CGRect(x: w * 0.15, y: h * 0.15, width: w * 0.7, height: h * 0.7),
-            CGRect(x: 0, y: 0, width: w * 0.6, height: h * 0.6),
-            CGRect(x: w * 0.4, y: 0, width: w * 0.6, height: h * 0.6),
-            CGRect(x: 0, y: h * 0.4, width: w * 0.6, height: h * 0.6),
-            CGRect(x: w * 0.4, y: h * 0.4, width: w * 0.6, height: h * 0.6)
-        ]
-        return areas.compactMap { image.cropping(to: $0.integral) }
     }
 }
